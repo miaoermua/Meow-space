@@ -1,0 +1,21 @@
+[package]
+name = "gpui-window-poc"
+version = "0.1.0"
+edition = "2024"
+
+# POC is intentionally outside the main workspace (own dependency tree).
+[workspace]
+
+[dependencies]
+gpui = "0.3"
+gpui_platform = { version = "0.3", features = ["font-kit", "wayland", "x11"] }
+mw-core = { path = "../../crates/mw-core" }
+mw-common = { path = "../../crates/mw-common" }
+mw-domain = { path = "../../crates/mw-domain" }
+mw-database = { path = "../../crates/mw-database" }
+mw-task = { path = "../../crates/mw-task" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = "0.4"
+futures = "0.3"
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
