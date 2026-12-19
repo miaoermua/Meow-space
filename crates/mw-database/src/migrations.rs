@@ -60,6 +60,16 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "0009_recovery_candidates",
         sql: include_str!("../../../sql/sqlite/migrations/0009_recovery_candidates.sql"),
     },
+    Migration {
+        version: 10,
+        name: "0010_asset_version_source",
+        sql: include_str!("../../../sql/sqlite/migrations/0010_asset_version_source.sql"),
+    },
+    Migration {
+        version: 11,
+        name: "0011_taxonomy",
+        sql: include_str!("../../../sql/sqlite/migrations/0011_taxonomy.sql"),
+    },
 ];
 
 /// Run all pending migrations on the given connection. Idempotent: already

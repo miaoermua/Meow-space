@@ -409,14 +409,15 @@ impl AssetRepository for SqliteAssetRepository {
             .handle()?
             .execute(
                 "INSERT INTO asset_versions (asset_id, version, blob_id, size_bytes, \
-                 note, created_at) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                 note, source, created_at) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![
                     version.asset_id.to_string(),
                     version.version as i64,
                     version.blob_id.to_string(),
                     version.size_bytes as i64,
                     version.note,
+                    version.source,
                     to_param_ts(&version.created_at),
                 ],
             )
@@ -473,14 +474,15 @@ impl AssetVersionRepository for SqliteAssetVersionRepository {
             .handle()?
             .execute(
                 "INSERT INTO asset_versions (asset_id, version, blob_id, size_bytes, \
-                 note, created_at) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                 note, source, created_at) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![
                     version.asset_id.to_string(),
                     version.version as i64,
                     version.blob_id.to_string(),
                     version.size_bytes as i64,
                     version.note,
+                    version.source,
                     to_param_ts(&version.created_at),
                 ],
             )
@@ -501,7 +503,7 @@ impl AssetVersionRepository for SqliteAssetVersionRepository {
     fn list_versions(&self, asset_id: Id) -> Result<Vec<AssetVersion>> {
         read_versions(
             &self.db,
-            "SELECT asset_id, version, blob_id, size_bytes, note, created_at \
+            "SELECT asset_id, version, blob_id, size_bytes, note, source, created_at \
              FROM asset_versions WHERE asset_id = ?1 ORDER BY version ASC",
             params![asset_id.to_string()],
         )
@@ -510,7 +512,7 @@ impl AssetVersionRepository for SqliteAssetVersionRepository {
     fn get_version(&self, asset_id: Id, version: u32) -> Result<AssetVersion> {
         read_versions(
             &self.db,
-            "SELECT asset_id, version, blob_id, size_bytes, note, created_at \
+            "SELECT asset_id, version, blob_id, size_bytes, note, source, created_at \
              FROM asset_versions WHERE asset_id = ?1 AND version = ?2",
             params![asset_id.to_string(), version as i64],
         )?
@@ -537,24 +539,26 @@ fn read_versions(
                 row.get::<_, String>(2)?,
                 row.get::<_, Option<i64>>(3)?,
                 row.get::<_, Option<String>>(4)?,
-                row.get::<_, String>(5)?,
+                row.get::<_, Option<String>>(5)?,
+                row.get::<_, String>(6)?,
             ))
         })
         .map_err(db_err)?;
 
     let mut out = Vec::new();
     for row in rows {
-        let (asset_id, version, blob_id, size, note, created) = row.map_err(db_err)?;
+        let (asset_id, version, blob_id, size, note, source, created) = row.map_err(db_err)?;
         let asset_id = parse_id(&asset_id)?;
         let created = parse_ts(&created)?;
         let size = size.map_or(0, |v| v as u64);
-        out.push(AssetVersion::revision(
+        out.push(AssetVersion::revision_with_source(
             asset_id,
             version as u32,
             parse_id(&blob_id)?,
             size,
             created,
             note,
+            source,
         )?);
     }
     Ok(out)
@@ -1158,6 +1162,91 @@ mod tests {
             AssetVersion::revision(asset.id, 1, asset.current_blob_id, 8, DateTime::now(), None)
                 .unwrap();
         assert!(versions.insert_version(&dup).is_err());
+    }
+
+    /// Migration 0010: `source` survives write → read → reopen.
+    #[test]
+    fn version_source_persists_across_reopen() {
+        let dir = std::env::temp_dir().join(format!("mw-vsource-{}", Id::new()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("vsource.db");
+
+        let asset_id = {
+            let d = Arc::new(SqliteDatabase::open(&db_path).unwrap());
+            let repo = SqliteAssetRepository::new(d.clone());
+            let blobs = SqliteBlobRepository::new(d.clone());
+            let asset = Asset::new(mw_domain::NewAsset {
+                name: "vsource.jpg".into(),
+                mime_type: "image/jpeg".into(),
+                current_blob_id: Id::new(),
+            })
+            .unwrap();
+            location_and_blob(&blobs, &asset.current_blob_id);
+            repo.insert(&asset).unwrap();
+
+            let versions = SqliteAssetVersionRepository::new(d.clone());
+            let v1 = AssetVersion::revision_with_source(
+                asset.id,
+                1,
+                asset.current_blob_id,
+                7,
+                DateTime::now(),
+                Some("exported from 4K".into()),
+                Some("camera import".into()),
+            )
+            .unwrap();
+            versions.insert_version(&v1).unwrap();
+            asset.id
+        };
+
+        // Reopen the same file: source must still be there.
+        let d = Arc::new(SqliteDatabase::open(&db_path).unwrap());
+        let versions = SqliteAssetVersionRepository::new(d.clone());
+        let back = versions.list_versions(asset_id).unwrap();
+        assert_eq!(back.len(), 1);
+        assert_eq!(back[0].source.as_deref(), Some("camera import"));
+        assert_eq!(back[0].note.as_deref(), Some("exported from 4K"));
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Migration 0010: rows written before the column exist read back with
+    /// source = None (no fabricated provenance).
+    #[test]
+    fn legacy_version_rows_read_with_null_source() {
+        let d = db();
+        let repo = SqliteAssetRepository::new(d.clone());
+        let blobs = SqliteBlobRepository::new(d.clone());
+        let asset = Asset::new(mw_domain::NewAsset {
+            name: "legacy-v.jpg".into(),
+            mime_type: "image/jpeg".into(),
+            current_blob_id: Id::new(),
+        })
+        .unwrap();
+        location_and_blob(&blobs, &asset.current_blob_id);
+        repo.insert(&asset).unwrap();
+
+        // Simulate a pre-0010 writer: insert without the source column.
+        let conn = d.handle().unwrap();
+        conn.execute(
+            "INSERT INTO asset_versions (asset_id, version, blob_id, size_bytes, note, created_at) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                asset.id.to_string(),
+                1i64,
+                asset.current_blob_id.to_string(),
+                7i64,
+                Option::<String>::None,
+                DateTime::now().to_rfc3339(),
+            ],
+        )
+        .unwrap();
+        drop(conn);
+
+        let versions = SqliteAssetVersionRepository::new(d.clone());
+        let back = versions.list_versions(asset.id).unwrap();
+        assert_eq!(back.len(), 1);
+        assert!(back[0].source.is_none(), "legacy row must keep NULL source");
     }
 
     #[test]
