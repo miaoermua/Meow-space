@@ -1,0 +1,16 @@
+[package]
+name = "meow-desktop-ui"
+version = "0.1.0"
+edition = "2021"
+description = "Meow Desktop first-pass GPUI UI skeleton (mock data only)"
+
+# This POC is intentionally a standalone workspace: GPUI 0.3 requires rustc
+# >= 1.100, while the main workspace stays on stable. Nothing here is a member
+# of the root workspace, and no crates/ code is modified.
+[workspace]
+
+[dependencies]
+gpui = "0.3"
+gpui_platform = { version = "0.3", features = ["font-kit", "wayland", "x11"] }
+mw-common = { path = "../../crates/mw-common" }
+mw-domain = { path = "../../crates/mw-domain" }

@@ -1,0 +1,5 @@
+# GPUI 0.3 uses edition 2024 and requires rustc >= 1.100; the main workspace
+# stays on stable. This override only applies inside poc/desktop-ui/.
+[toolchain]
+channel = "1.100.1-aarch64-apple-darwin"
+components = ["rustfmt", "clippy"]
