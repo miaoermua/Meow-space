@@ -1548,4 +1548,45 @@ mod integrity_tests {
 
         std::fs::remove_dir_all(&dir).ok();
     }
+
+
+    /// Integration T02: tag and category on the same asset both survive
+    /// reopen and stay independent (cross-feature regression, phase 6).
+    #[test]
+    fn t02_tag_and_category_survive_reopen_together() {
+        let dir = std::env::temp_dir().join(format!("mw-core-tax2-{}", Id::new()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("core.db");
+
+        let (tag_id, cat_id, asset_id) = {
+            let core = Core::open(&db_path, dir.join("blobs")).unwrap();
+            let source = dir.join("dual.png");
+            std::fs::write(&source, b"fake-png").unwrap();
+            let (asset, _) = core
+                .import_file(
+                    &source,
+                    ImportFileCommand {
+                        name: None,
+                        mime_type: None,
+                        mode: ImportMode::default(),
+                    },
+                )
+                .unwrap();
+            let tag = core.create_tag("both").unwrap();
+            let cat = core.create_root_category("Both", 0).unwrap();
+            core.tag_asset(asset.id, tag.id).unwrap();
+            core.category_asset(cat.id, asset.id).unwrap();
+            (tag.id, cat.id, asset.id)
+        };
+
+        let core = Core::open(&db_path, dir.join("blobs")).unwrap();
+        assert_eq!(core.list_tags_of_asset(asset_id).unwrap().len(), 1);
+        assert_eq!(core.list_categories_of_asset(asset_id).unwrap().len(), 1);
+        // Independent removal after reopen.
+        core.untag_asset(asset_id, tag_id).unwrap();
+        assert!(core.list_tags_of_asset(asset_id).unwrap().is_empty());
+        assert_eq!(core.list_categories_of_asset(asset_id).unwrap().len(), 1);
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

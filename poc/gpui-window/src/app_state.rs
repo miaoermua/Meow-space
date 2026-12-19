@@ -6,6 +6,7 @@
 use gpui::{App, Context, Window};
 use mw_common::Id;
 use mw_core::{Asset, Core, ListAssetsQuery};
+use mw_domain;
 use std::path::PathBuf;
 
 use crate::adapter::{AssetRow, DesktopAdapter, ProjectRow};
@@ -121,6 +122,23 @@ pub enum ViewMode {
     List,
 }
 
+/// Categories-page inline draft: one enum for create/rename/move inputs
+/// so no scattered temporaries (GPT phase-5 requirement).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum CatDraft {
+    /// Creating a root category (input text only).
+    CreateRoot { text: String },
+    /// Creating a child under `parent` (input text only).
+    CreateChild { parent: Id, text: String },
+    /// Renaming `id` (input text only).
+    Rename { id: Id, text: String },
+    /// Moving `id`: chosen target parent (None = root level), validated
+    /// against the descendant set before commit.
+    Move { id: Id, target: Option<Id> },
+    /// Deleting `id`: pending confirmation.
+    DeleteConfirm { id: Id },
+}
+
 /// The editable-fields state for the Inspector edit mode.
 #[derive(Clone, Default, PartialEq, Eq, Debug)]
 pub struct EditDraft {
@@ -218,6 +236,35 @@ pub struct AppState {
     pub editing: Option<EditDraft>,
     /// Which dropdown option is highlighted in edit mode.
     pub edit_field_open: bool,
+    /// Tags of the currently selected asset (refreshed on selection change
+    /// and after every tag operation — never carries over between assets).
+    pub asset_tags: Vec<mw_domain::Tag>,
+    /// All tags in the library (cache for the inline "+ 标签" search).
+    pub all_tags: Vec<mw_domain::Tag>,
+    /// Inspector tag input state: None = closed; Some("") = open, empty;
+    /// Some(text) = open with search text (candidates filtered).
+    pub tag_input: Option<String>,
+    /// Tag browse filter: (tag_id, asset ids carrying it). Set by clicking
+    /// a tag on the Tags page (one list_assets_by_tag call); the browser
+    /// then shows exactly those assets. None = no filter. No second list
+    /// state, no global search coupling.
+    pub tag_filter: Option<(Id, Vec<Id>)>,
+    /// Tag counts cache for the Tags page: (tag_id, count) per tag, loaded
+    /// on page entry / after tag operations — never re-queried per render.
+    /// Failed count lookups keep the entry as None (NOT 0 — a failed query
+    /// must not masquerade as "no assets").
+    pub tag_counts: Vec<(Id, Option<usize>)>,
+    /// Category forest cache (Categories page). Business data lives here;
+    /// expand/collapse below is pure UI state. Loaded on page entry and
+    /// after every write; a failed reload keeps the old forest (never
+    /// blanks it into a fake empty state).
+    pub categories: Vec<mw_domain::Category>,
+    /// Expanded node ids (pure UI state, deliberately NOT mixed with the
+    /// category data above). Empty set = everything collapsed.
+    pub expanded_categories: std::collections::HashSet<Id>,
+    /// Categories-page draft state. `None` = idle; variants below keep the
+    /// page's inline inputs in one place (no scattered temporaries).
+    pub cat_draft: Option<CatDraft>,
     /// Status line for Core errors / successes (bottom of sidebar).
     pub status: String,
     /// Settings tab when the settings workspace is open.
@@ -321,6 +368,14 @@ impl AppState {
             selected: None,
             editing: None,
             edit_field_open: false,
+            asset_tags: Vec::new(),
+            all_tags: Vec::new(),
+            tag_input: None,
+            tag_filter: None,
+            tag_counts: Vec::new(),
+            categories: Vec::new(),
+            expanded_categories: std::collections::HashSet::new(),
+            cat_draft: None,
             status: String::new(),
             settings_tab: SettingsTab::General,
             system_is_dark,
@@ -364,6 +419,12 @@ impl AppState {
             SidebarItem::Recent => self.assets.clone(),
             _ => self.assets.clone(),
         };
+        // Tag browse filter (phase 4): only assets carrying the filtered
+        // tag. The id set was resolved once when the filter was set (one
+        // list_assets_by_tag call), so render never re-queries.
+        if let Some((_tag_id, keep)) = &self.tag_filter {
+            rows.retain(|r| keep.contains(&r.asset.id));
+        }
         // Local name filter on top of Core's own filter (belt and braces:
         // the query already filters, this also covers in-memory edits).
         if !self.search.is_empty() {
@@ -476,10 +537,409 @@ impl AppState {
         cx.notify();
     }
 
-    /// Select an asset (and leave edit mode).
+    /// Select an asset (and leave edit mode). Tag state is per-asset:
+    /// switching clears the previous asset's tags and any open tag input,
+    /// then loads the new asset's tags (never shows stale ones).
     pub fn select(&mut self, id: Id, cx: &mut Context<Self>) {
         self.selected = Some(id);
         self.editing = None;
+        self.tag_input = None;
+        self.refresh_asset_tags();
+        cx.notify();
+    }
+
+    /// Reload the selected asset's tags + the all-tags cache from Core.
+    /// Failures surface through the status line (no silent failure).
+    pub fn refresh_asset_tags(&mut self) {
+        let Some(id) = self.selected else {
+            self.asset_tags.clear();
+            return;
+        };
+        match self.adapter.list_tags_of_asset(id) {
+            Ok(tags) => self.asset_tags = tags,
+            Err(e) => {
+                self.asset_tags.clear();
+                self.status = format!("Core 错误：{e}");
+                self.status_ok = false;
+            }
+        }
+        match self.adapter.list_tags() {
+            Ok(tags) => self.all_tags = tags,
+            Err(e) => {
+                self.status = format!("Core 错误：{e}");
+                self.status_ok = false;
+            }
+        }
+    }
+
+    /// Browse assets carrying a tag (Tags page click). Resolves the asset
+    /// id set once via list_assets_by_tag; failures surface in the status
+    /// line and never show a silently empty browser.
+    pub fn filter_by_tag(&mut self, tag_id: Id, cx: &mut Context<Self>) {
+        match self.adapter.list_assets_by_tag(tag_id) {
+            Ok(assets) => {
+                let ids: Vec<Id> = assets.iter().map(|a| a.id).collect();
+                self.tag_filter = Some((tag_id, ids));
+                self.sidebar = SidebarItem::AllAssets;
+                self.selected = None;
+                self.status.clear();
+                self.status_ok = true;
+            }
+            Err(e) => {
+                self.status = format!("Core 错误：{e}");
+                self.status_ok = false;
+            }
+        }
+        cx.notify();
+    }
+
+    /// Clear the tag browse filter — back to all assets.
+    pub fn clear_tag_filter(&mut self, cx: &mut Context<Self>) {
+        self.tag_filter = None;
+        cx.notify();
+    }
+
+    /// Load the Tags page: all tags + per-tag asset counts.
+    /// A failed per-tag count is stored as None (rendered as "—"), never 0.
+    pub fn refresh_tag_counts(&mut self, cx: &mut Context<Self>) {
+        match self.adapter.list_tags() {
+            Ok(tags) => self.all_tags = tags,
+            Err(e) => {
+                self.status = format!("Core 错误：{e}");
+                self.status_ok = false;
+                cx.notify();
+                return;
+            }
+        }
+        let mut counts: Vec<(Id, Option<usize>)> = Vec::new();
+        for tag in self.all_tags.iter() {
+            match self.adapter.list_assets_by_tag(tag.id) {
+                Ok(assets) => counts.push((tag.id, Some(assets.len()))),
+                Err(_) => counts.push((tag.id, None)),
+            }
+        }
+        self.tag_counts = counts;
+        cx.notify();
+    }
+
+    // ---- Categories page (phase 5) ----
+
+    /// Load the category forest. On failure the OLD forest stays (never
+    /// blanked into a fake empty state); the error goes to the status line.
+    pub fn refresh_categories(&mut self, cx: &mut Context<Self>) {
+        match self.adapter.list_categories() {
+            Ok(cats) => self.categories = cats,
+            Err(e) => {
+                self.status = format!("Core 错误：{e}");
+                self.status_ok = false;
+            }
+        }
+        cx.notify();
+    }
+
+    /// Toggle expand/collapse (pure UI state).
+    pub fn toggle_category(&mut self, id: Id, cx: &mut Context<Self>) {
+        if !self.expanded_categories.remove(&id) {
+            self.expanded_categories.insert(id);
+        }
+        cx.notify();
+    }
+
+    /// Descendant ids of `root` within the current forest (used to exclude
+    /// illegal move targets in the UI dropdown; the backend cycle check
+    /// remains the final guarantee).
+    fn descendant_ids(&self, root: Id) -> Vec<Id> {
+        let mut out = Vec::new();
+        let mut stack = vec![root];
+        while let Some(cur) = stack.pop() {
+            for c in self.categories.iter().filter(|c| c.parent_id == Some(cur)) {
+                out.push(c.id);
+                stack.push(c.id);
+            }
+        }
+        out
+    }
+
+    /// Valid move targets for `id`: every category except itself and its
+    /// descendants, plus the implicit root level (None).
+    fn move_targets(&self, id: Id) -> Vec<Option<Id>> {
+        let excluded: Vec<Id> = {
+            let mut v = vec![id];
+            v.extend(self.descendant_ids(id));
+            v
+        };
+        let mut targets: Vec<Option<Id>> = vec![None]; // root level
+        targets.extend(
+            self.categories
+                .iter()
+                .filter(|c| !excluded.contains(&c.id))
+                .map(|c| Some(c.id)),
+        );
+        targets
+    }
+
+    /// Public accessor for the move-target list (views render the menu).
+    pub fn move_targets_public(&self, id: Id) -> Vec<Option<Id>> {
+        self.move_targets(id)
+    }
+
+    pub fn create_root_category_draft(&mut self, text: &str, cx: &mut Context<Self>) {
+        let trimmed = text.trim();
+        if trimmed.is_empty() {
+            return;
+        }
+        let next_order = self
+            .categories
+            .iter()
+            .filter(|c| c.parent_id.is_none())
+            .map(|c| c.sort_order)
+            .max()
+            .map(|m| m + 1)
+            .unwrap_or(0);
+        match self.adapter.create_root_category(trimmed, next_order) {
+            Ok(_) => {
+                self.cat_draft = None;
+                self.refresh_categories(cx);
+                self.status.clear();
+                self.status_ok = true;
+            }
+            Err(e) => {
+                self.status = format!("Core 错误：{e}");
+                self.status_ok = false;
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn create_child_category_draft(&mut self, parent: Id, text: &str, cx: &mut Context<Self>) {
+        let trimmed = text.trim();
+        if trimmed.is_empty() {
+            return;
+        }
+        let next_order = self
+            .categories
+            .iter()
+            .filter(|c| c.parent_id == Some(parent))
+            .map(|c| c.sort_order)
+            .max()
+            .map(|m| m + 1)
+            .unwrap_or(0);
+        match self.adapter.create_child_category(parent, trimmed, next_order) {
+            Ok(_) => {
+                self.cat_draft = None;
+                self.expanded_categories.insert(parent);
+                self.refresh_categories(cx);
+                self.status.clear();
+                self.status_ok = true;
+            }
+            Err(e) => {
+                self.status = format!("Core 错误：{e}");
+                self.status_ok = false;
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn rename_category_draft(&mut self, id: Id, text: &str, cx: &mut Context<Self>) {
+        let trimmed = text.trim();
+        if trimmed.is_empty() {
+            return;
+        }
+        // Backend owns normalization + sibling uniqueness; UI just passes text.
+        match self.adapter.rename_category(id, trimmed) {
+            Ok(_) => {
+                self.cat_draft = None;
+                self.refresh_categories(cx);
+                self.status.clear();
+                self.status_ok = true;
+            }
+            Err(e) => {
+                self.status = format!("Core 错误：{e}");
+                self.status_ok = false;
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn move_category_draft(&mut self, id: Id, target: Option<Id>, cx: &mut Context<Self>) {
+        // UI-side exclusion (belt) — backend cycle check remains the braces.
+        let illegal = target.map(|t| t == id || self.descendant_ids(id).contains(&t));
+        if illegal == Some(true) {
+            self.status = "Core 错误：非法移动目标（自身或后代）".into();
+            self.status_ok = false;
+            cx.notify();
+            return;
+        }
+        match self.adapter.move_category(id, target) {
+            Ok(_) => {
+                self.cat_draft = None;
+                if let Some(t) = target {
+                    self.expanded_categories.insert(t);
+                }
+                self.refresh_categories(cx);
+                self.status.clear();
+                self.status_ok = true;
+            }
+            Err(e) => {
+                self.status = format!("Core 错误：{e}");
+                self.status_ok = false;
+            }
+        }
+        cx.notify();
+    }
+
+    /// Sibling up/down: swap sort_order with the adjacent sibling (values
+    /// copied verbatim — no new ordering scheme). Parent never changes.
+    pub fn move_sibling(&mut self, id: Id, up: bool, cx: &mut Context<Self>) {
+        let cat = match self.categories.iter().find(|c| c.id == id) {
+            Some(c) => c.clone(),
+            None => return,
+        };
+        let mut siblings: Vec<mw_domain::Category> = self
+            .categories
+            .iter()
+            .filter(|c| c.parent_id == cat.parent_id)
+            .cloned()
+            .collect();
+        siblings.sort_by(|a, b| {
+            a.sort_order
+                .cmp(&b.sort_order)
+                .then_with(|| a.name.cmp(&b.name))
+        });
+        let idx = siblings.iter().position(|c| c.id == id);
+        let Some(idx) = idx else { return };
+        let swap_with = if up { idx.checked_sub(1) } else { idx.checked_add(1) };
+        let Some(pos) = swap_with else {
+            return; // already at the edge — no-op, not an error
+        };
+        let (cur_order, other_order) = (siblings[idx].sort_order, siblings[pos].sort_order);
+        if cur_order == other_order {
+            // Tie-break by name order: give the moving node the other's slot
+            // and push the other to the mover's old slot — both kept verbatim.
+            let r1 = self.adapter.reorder_category(id, other_order);
+            let r2 = self
+                .adapter
+                .reorder_category(siblings[pos].id, cur_order);
+            match (r1, r2) {
+                (Ok(_), Ok(_)) => {
+                    self.refresh_categories(cx);
+                    self.status.clear();
+                    self.status_ok = true;
+                }
+                (Err(e), _) | (_, Err(e)) => {
+                    self.status = format!("Core 错误：{e}");
+                    self.status_ok = false;
+                }
+            }
+            cx.notify();
+            return;
+        }
+        let r1 = self.adapter.reorder_category(id, other_order);
+        let r2 = self.adapter.reorder_category(siblings[pos].id, cur_order);
+        match (r1, r2) {
+            (Ok(_), Ok(_)) => {
+                self.refresh_categories(cx);
+                self.status.clear();
+                self.status_ok = true;
+            }
+            (Err(e), _) | (_, Err(e)) => {
+                // Sorting failed: keep existing state, show the error.
+                self.status = format!("Core 错误：{e}");
+                self.status_ok = false;
+            }
+        }
+        cx.notify();
+    }
+
+    /// Delete with confirmation. Refusals (children/assets) surface the
+    /// backend's real reason — never auto-delete anything to force success.
+    pub fn delete_category_confirmed(&mut self, id: Id, cx: &mut Context<Self>) {
+        match self.adapter.delete_category(id) {
+            Ok(()) => {
+                self.cat_draft = None;
+                self.expanded_categories.remove(&id);
+                self.refresh_categories(cx);
+                self.status.clear();
+                self.status_ok = true;
+            }
+            Err(e) => {
+                self.cat_draft = None;
+                self.status = format!("Core 错误：{e}");
+                self.status_ok = false;
+            }
+        }
+        cx.notify();
+    }
+
+    /// Add an existing tag to the selected asset (idempotent at the repo).
+    pub fn add_tag_to_selected(&mut self, tag_id: Id, cx: &mut Context<Self>) {
+        let Some(id) = self.selected else { return };
+        match self.adapter.tag_asset(id, tag_id) {
+            Ok(()) => {
+                self.tag_input = None;
+                self.refresh_asset_tags();
+                self.status.clear();
+                self.status_ok = true;
+            }
+            Err(e) => {
+                self.status = format!("Core 错误：{e}");
+                self.status_ok = false;
+            }
+        }
+        cx.notify();
+    }
+
+    /// Remove a tag LINK from the selected asset — the tag itself survives.
+    pub fn remove_tag_from_selected(&mut self, tag_id: Id, cx: &mut Context<Self>) {
+        let Some(id) = self.selected else { return };
+        match self.adapter.untag_asset(id, tag_id) {
+            Ok(()) => {
+                self.refresh_asset_tags();
+                self.status.clear();
+                self.status_ok = true;
+            }
+            Err(e) => {
+                self.status = format!("Core 错误：{e}");
+                self.status_ok = false;
+            }
+        }
+        cx.notify();
+    }
+
+    /// Create a tag and immediately link it to the selected asset
+    /// (one user intent: "type a new tag, apply it").
+    pub fn create_and_apply_tag(&mut self, name: &str, cx: &mut Context<Self>) {
+        let Some(id) = self.selected else { return };
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            return;
+        }
+        // If a tag with the same normalized name already exists, link that
+        // one instead of erroring on the uniqueness constraint.
+        let existing = self
+            .all_tags
+            .iter()
+            .find(|t| t.name_key == mw_domain::normalize_name_key(trimmed))
+            .cloned();
+        let result = match existing {
+            Some(t) => self.adapter.tag_asset(id, t.id),
+            None => self
+                .adapter
+                .create_tag(trimmed)
+                .and_then(|t| self.adapter.tag_asset(id, t.id)),
+        };
+        match result {
+            Ok(()) => {
+                self.tag_input = None;
+                self.refresh_asset_tags();
+                self.status.clear();
+                self.status_ok = true;
+            }
+            Err(e) => {
+                self.status = format!("Core 错误：{e}");
+                self.status_ok = false;
+            }
+        }
         cx.notify();
     }
 
@@ -509,6 +969,27 @@ impl AppState {
             self.open_project = None;
             self.project_overlay = None;
             self.delete_confirming = false;
+        }
+        // Entering the Tags page loads tags + counts once (not per render).
+        // Navigating away keeps the filter state as-is: clicking a tag sets
+        // it, and "全部资产" without a tag clears it below.
+        if item == SidebarItem::Tags {
+            self.refresh_tag_counts(cx);
+        }
+        if item == SidebarItem::Categories {
+            self.cat_draft = None;
+            self.refresh_categories(cx);
+        } else {
+            // Leaving the Categories page closes any open draft (no leftover
+            // inline input when the user navigates away mid-edit).
+            self.cat_draft = None;
+        }
+        // Tag input is Inspector-only state: close it on any navigation.
+        self.tag_input = None;
+        if item == SidebarItem::AllAssets || item == SidebarItem::Recent {
+            // Browsing the workspace clears any tag filter so the user
+            // always gets the full list back (phase-4 acceptance point).
+            self.tag_filter = None;
         }
         cx.notify();
     }

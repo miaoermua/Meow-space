@@ -1131,6 +1131,65 @@ mod tests {
         ));
     }
 
+    /// C12: reorder of one parent's children never touches another parent's
+    /// ordering (sibling isolation).
+    #[test]
+    fn c12_reorder_isolated_per_parent() {
+        let d = db();
+        let r1 = cats(&d).create_root("R1", 0).unwrap();
+        let r2 = cats(&d).create_root("R2", 0).unwrap();
+        let a1 = cats(&d).create_child(r1.id, "a1", 0).unwrap();
+        let a2 = cats(&d).create_child(r1.id, "a2", 5).unwrap();
+        let b1 = cats(&d).create_child(r2.id, "b1", 0).unwrap();
+        cats(&d).reorder(a1.id, 5).unwrap();
+        // r2's children untouched.
+        let b1_after = cats(&d).get(b1.id).unwrap();
+        assert_eq!(b1_after.sort_order, 0);
+        // r1's children swapped.
+        assert_eq!(cats(&d).get(a1.id).unwrap().sort_order, 5);
+        assert_eq!(cats(&d).get(a2.id).unwrap().sort_order, 5);
+    }
+
+    /// C13: tag and category links on the SAME asset coexist and are
+    /// independent — removing one dimension never disturbs the other.
+    #[test]
+    fn c13_tag_and_category_links_independent() {
+        let d = db();
+        let asset_id = make_asset(&d, "both.jpg");
+        let t = tags(&d).create("shared").unwrap();
+        let c = cats(&d).create_root("Shared", 0).unwrap();
+        tags(&d).tag_asset(asset_id, t.id).unwrap();
+        cats(&d).category_asset(c.id, asset_id).unwrap();
+
+        assert_eq!(tags(&d).list_tags_of_asset(asset_id).unwrap().len(), 1);
+        assert_eq!(
+            cats(&d).list_categories_of_asset(asset_id).unwrap().len(),
+            1
+        );
+
+        // Remove the tag link — category link survives.
+        tags(&d).untag_asset(asset_id, t.id).unwrap();
+        assert!(tags(&d).list_tags_of_asset(asset_id).unwrap().is_empty());
+        assert_eq!(
+            cats(&d).list_categories_of_asset(asset_id).unwrap().len(),
+            1
+        );
+
+        // Deleting the tag never disturbs the category link either.
+        tags(&d).create("tmp").unwrap();
+        let tmp = tags(&d)
+            .list_all()
+            .unwrap()
+            .into_iter()
+            .find(|x| x.name == "tmp")
+            .unwrap();
+        tags(&d).delete(tmp.id).unwrap();
+        assert_eq!(
+            cats(&d).list_categories_of_asset(asset_id).unwrap().len(),
+            1
+        );
+    }
+
     /// C06: delete refused while children exist.
     #[test]
     fn c06_delete_refused_with_children() {

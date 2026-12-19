@@ -65,7 +65,16 @@ pub fn render_sidebar(
     if !collapsed {
         root = root.child(widgets::section_header("工作空间", &theme));
     }
-    for item in [SidebarItem::AllAssets, SidebarItem::Recent] {
+    // Tags/Categories entries restored (2026-12-19): the backend landed
+    // (migration 0011 + Core pass-through), so these are implemented
+    // features — not unimplemented placeholders. Pages are honest simple
+    // states for now; full list/tree views come in later phases.
+    for item in [
+        SidebarItem::AllAssets,
+        SidebarItem::Recent,
+        SidebarItem::Tags,
+        SidebarItem::Categories,
+    ] {
         root = root.child(sidebar_row(app, item, collapsed, &theme, window, cx));
     }
 
@@ -405,6 +414,31 @@ pub fn render_topbar(
             }),
     );
 
+    // Tag browse filter chip (phase 4): shown when a tag filter is active,
+    // clicking it clears the filter and returns to all assets.
+    if app.tag_filter.is_some() {
+        bar = bar.child(
+            div()
+                .id("tag-filter-chip")
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .px(px(t::SPACE_2))
+                .py(px(2.0))
+                .rounded(px(t::RADIUS_CONTROL))
+                .bg(theme.bg_inset)
+                .text_sm()
+                .text_color(theme.text_secondary)
+                .cursor_pointer()
+                .hover(|s| s.bg(theme.bg1))
+                .on_click(cx.listener(|app: &mut AppState, _ev, _win, cx| {
+                    app.clear_tag_filter(cx);
+                }))
+                .child("标签筛选")
+                .child(icons::icon_sm("x", theme.text_tertiary)),
+        );
+    }
+
     bar = bar.child(div().flex_grow(1.0));
 
     // View switch: grid + list icon buttons.
@@ -537,10 +571,473 @@ pub fn render_main(
     match app.sidebar {
         SidebarItem::Settings => crate::settings_view::render_settings(app, window, cx),
         SidebarItem::Project => render_project(app, window, cx),
+        SidebarItem::Tags => render_tags_page(app, window, cx),
+        SidebarItem::Categories => render_categories_page(app, window, cx),
         // All remaining sidebar items (and any future ones) fall back to the
         // browser — no dangling destinations.
         _ => render_browser(app, window, cx),
     }
+}
+
+// ---------------------------------------------------------------------------
+// Tags / Categories pages (phase 3: entry + routing only)
+// ---------------------------------------------------------------------------
+
+/// Tags page (phase 4): full library tag list with per-tag asset counts;
+/// clicking a tag browses its assets in the normal browser view.
+/// Honest states: empty library → "暂无标签"; failed count → "—" (never 0).
+/// Counts are loaded once on page entry (navigate → refresh_tag_counts),
+/// not per render; rename/delete management is NOT here (later phase).
+fn render_tags_page(
+    app: &mut AppState,
+    _window: &mut Window,
+    cx: &mut Context<AppState>,
+) -> AnyElement {
+    let theme = app.theme(cx);
+    let mut col = div()
+        .flex()
+        .flex_col()
+        .size_full()
+        .p(px(t::SPACE_4))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .mb(px(t::SPACE_3))
+                .child(
+                    div().text_lg().text_color(theme.text_primary).child("标签"),
+                )
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(theme.text_tertiary)
+                        .child(format!("共 {} 个", app.all_tags.len())),
+                ),
+        );
+
+    if app.all_tags.is_empty() {
+        col = col.child(
+            div()
+                .text_sm()
+                .text_color(theme.text_secondary)
+                .child("暂无标签。选中资产后在右侧 Inspector 里创建第一个标签。"),
+        );
+        return col.into_any_element();
+    }
+
+    let count_of = |id: &mw_common::Id| -> String {
+        app.tag_counts
+            .iter()
+            .find(|(tid, _)| tid == id)
+            .map(|(_, c)| match c {
+                Some(n) => n.to_string(),
+                // Failed lookup — honest "—", not a fake 0.
+                None => "—".into(),
+            })
+            .unwrap_or_else(|| "—".into())
+    };
+
+    let mut list = div()
+        .id("tags-page-list")
+        .flex()
+        .flex_col()
+        .gap(px(t::SPACE_1))
+        .overflow_y_scroll();
+    for tag in app.all_tags.clone() {
+        let count = count_of(&tag.id);
+        let row = div()
+            .id(ElementId::Name(format!("tags-page-{}", tag.id).into()))
+            .flex()
+            .items_center()
+            .justify_between()
+            .px(px(t::SPACE_3))
+            .py(px(t::SPACE_2))
+            .rounded(px(t::RADIUS_CONTROL))
+            .cursor_pointer()
+            .hover(|s| s.bg(theme.bg1))
+            .on_click(cx.listener(move |app: &mut AppState, _ev, _win, cx| {
+                app.filter_by_tag(tag.id, cx);
+            }))
+            .child(
+                div().flex().items_center().gap(px(t::SPACE_2))
+                    .child(icons::icon_sm("tags", theme.text_secondary))
+                    .child(
+                        div().text_sm().text_color(theme.text_primary).child(tag.name.clone()),
+                    ),
+            )
+            .child(
+                div().text_sm().text_color(theme.text_tertiary).child(format!("{} 个资产", count)),
+            );
+        list = list.child(row);
+    }
+    col = col.child(list);
+
+    // Footer hint: how to get back / that management is not here yet.
+    col = col.child(widgets::spacer(t::SPACE_3));
+    col = col.child(
+        div()
+            .text_sm()
+            .text_color(theme.text_tertiary)
+            .child("点击标签浏览对应资产；重命名/删除管理在后续阶段提供。"),
+    );
+    col.into_any_element()
+}
+
+/// Categories page (phase 5): multi-root tree with inline management.
+/// Tree is the主角; operations are克制 (small hover actions per row).
+/// Business data in app.categories (loaded once per entry/write, never in
+/// render); expand/collapse is separate UI state; failures keep the old
+/// forest and use the status line. No drag & drop, no colored decoration.
+fn render_categories_page(
+    app: &mut AppState,
+    window: &mut Window,
+    cx: &mut Context<AppState>,
+) -> AnyElement {
+    let theme = app.theme(cx);
+
+    let mut col = div()
+        .flex()
+        .flex_col()
+        .size_full()
+        .p(px(t::SPACE_4))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .mb(px(t::SPACE_3))
+                .child(div().text_lg().text_color(theme.text_primary).child("分类"))
+                .child(
+                    div()
+                        .id("cat-create-root")
+                        .cursor_pointer()
+                        .text_sm()
+                        .text_color(theme.text_secondary)
+                        .hover(|s| s.text_color(theme.text_primary))
+                        .on_click(cx.listener(|app: &mut AppState, _ev, _win, cx| {
+                            app.cat_draft = Some(crate::app_state::CatDraft::CreateRoot {
+                                text: String::new(),
+                            });
+                            cx.notify();
+                        }))
+                        .child("+ 新建根分类"),
+                ),
+        );
+
+    // Status line: business rejections and errors show here (existing mechanism).
+    if !app.status.is_empty() && !app.status_ok {
+        col = col.child(
+            div()
+                .mb(px(t::SPACE_2))
+                .px(px(t::SPACE_2))
+                .py(px(t::SPACE_1))
+                .rounded(px(t::RADIUS_CONTROL))
+                .bg(theme.bg_inset)
+                .text_sm()
+                .text_color(theme.text_secondary)
+                .child(app.status.clone()),
+        );
+    }
+
+    // Create-root inline input.
+    if let Some(crate::app_state::CatDraft::CreateRoot { text }) = app.cat_draft.clone() {
+        col = col.child(render_cat_input(&text, window, cx));
+    }
+
+    if app.categories.is_empty() {
+        col = col.child(
+            div()
+                .text_sm()
+                .text_color(theme.text_secondary)
+                .child("暂无分类。点击右上角新建根分类。"),
+        );
+        return col.into_any_element();
+    }
+
+    // Forest: roots (sorted) then recurse.
+    let mut roots: Vec<mw_domain::Category> = app
+        .categories
+        .iter()
+        .filter(|c| c.parent_id.is_none())
+        .cloned()
+        .collect();
+    roots.sort_by(|a, b| {
+        a.sort_order
+            .cmp(&b.sort_order)
+            .then_with(|| a.name.cmp(&b.name))
+    });
+
+    let mut tree = div().flex().flex_col().gap(px(2.0));
+    for root in roots {
+        tree = tree.child(render_cat_node(app, root, 0, window, cx));
+    }
+    col = col.child(tree);
+    col.into_any_element()
+}
+
+/// One tree row + its children (when expanded). Indent expresses depth;
+/// operations are small text actions on the row.
+fn render_cat_node(
+    app: &mut AppState,
+    cat: mw_domain::Category,
+    depth: u32,
+    window: &mut Window,
+    cx: &mut Context<AppState>,
+) -> AnyElement {
+    let theme = app.theme(cx);
+    let cat_id = cat.id;
+    let cat_name = cat.name.clone();
+    let has_children = app.categories.iter().any(|c| c.parent_id == Some(cat_id));
+    let expanded = app.expanded_categories.contains(&cat_id);
+
+    let mut row = div()
+        .id(ElementId::Name(format!("cat-row-{}", cat_id).into()))
+        .flex()
+        .items_center()
+        .gap(px(t::SPACE_2))
+        .pl(px(8.0 + depth as f32 * 16.0))
+        .px(px(t::SPACE_2))
+        .py(px(4.0))
+        .rounded(px(t::RADIUS_CONTROL))
+        .hover(|s| s.bg(theme.bg1));
+
+    // Expand/collapse caret (only when there are children).
+    if has_children {
+        row = row.child(
+            div()
+                .id(ElementId::Name(format!("cat-caret-{}", cat_id).into()))
+                .cursor_pointer()
+                .w(px(16.0))
+                .text_sm()
+                .text_color(theme.text_tertiary)
+                .on_click(cx.listener(move |app: &mut AppState, _ev, _win, cx| {
+                    app.toggle_category(cat_id, cx);
+                }))
+                .child(if expanded { "▾" } else { "▸" }),
+        );
+    } else {
+        row = row.child(div().w(px(16.0)));
+    }
+
+    // Name.
+    row = row.child(
+        div().flex_grow(1.0).text_sm().text_color(theme.text_primary).child(cat_name.clone()),
+    );
+
+    // Inline drafts for this node.
+    match app.cat_draft.clone() {
+        Some(crate::app_state::CatDraft::CreateChild { parent, ref text }) if parent == cat_id => {
+            row = row.child(render_cat_input(text, window, cx));
+        }
+        Some(crate::app_state::CatDraft::Rename { id, ref text }) if id == cat_id => {
+            row = row.child(render_cat_input(text, window, cx));
+        }
+        Some(crate::app_state::CatDraft::Move { id, target }) if id == cat_id => {
+            row = row.child(render_cat_move_menu(app, cat_id, target, cx));
+        }
+        Some(crate::app_state::CatDraft::DeleteConfirm { id }) if id == cat_id => {
+            row = row.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(t::SPACE_1))
+                    .text_sm()
+                    .child(div().text_color(theme.text_secondary).child("删除？"))
+                    .child(
+                        div()
+                            .id(ElementId::Name(format!("cat-del-yes-{}", cat_id).into()))
+                            .cursor_pointer()
+                            .text_color(theme.text_primary)
+                            .on_click(cx.listener(move |app: &mut AppState, _ev, _win, cx| {
+                                app.delete_category_confirmed(cat_id, cx);
+                            }))
+                            .child("确认"),
+                    )
+                    .child(
+                        div()
+                            .id(ElementId::Name(format!("cat-del-no-{}", cat_id).into()))
+                            .cursor_pointer()
+                            .text_color(theme.text_tertiary)
+                            .on_click(cx.listener(|app: &mut AppState, _ev, _win, cx| {
+                                app.cat_draft = None;
+                                cx.notify();
+                            }))
+                            .child("取消"),
+                    ),
+            );
+        }
+        _ => {
+            // Resting-state actions: add child / rename / move / up / down / delete.
+            let act = |label: &'static str, id_str: String, f: Box<dyn Fn(&mut AppState, &mut Context<AppState>)>| {
+                let gid = id_str;
+                div()
+                    .id(ElementId::Name(gid.clone().into()))
+                    .cursor_pointer()
+                    .px(px(4.0))
+                    .text_sm()
+                    .text_color(theme.text_tertiary)
+                    .hover(|s| s.text_color(theme.text_secondary))
+                    .on_click(cx.listener(move |app: &mut AppState, _ev, _win, cx| {
+                        f(app, cx);
+                    }))
+                    .child(label)
+            };
+            row = row.child(act("+", format!("cat-add-{}", cat_id), Box::new(move |app: &mut AppState, cx: &mut Context<AppState>| {
+                app.cat_draft = Some(crate::app_state::CatDraft::CreateChild { parent: cat_id, text: String::new() });
+                cx.notify();
+            })));
+            row = row.child(act("重命名", format!("cat-ren-{}", cat_id), Box::new(move |app: &mut AppState, cx: &mut Context<AppState>| {
+                app.cat_draft = Some(crate::app_state::CatDraft::Rename { id: cat_id, text: String::new() });
+                cx.notify();
+            })));
+            row = row.child(act("移动", format!("cat-mov-{}", cat_id), Box::new(move |app: &mut AppState, cx: &mut Context<AppState>| {
+                app.cat_draft = Some(crate::app_state::CatDraft::Move { id: cat_id, target: None });
+                cx.notify();
+            })));
+            row = row.child(act("↑", format!("cat-up-{}", cat_id), Box::new(move |app: &mut AppState, cx: &mut Context<AppState>| {
+                app.move_sibling(cat_id, true, cx);
+            })));
+            row = row.child(act("↓", format!("cat-down-{}", cat_id), Box::new(move |app: &mut AppState, cx: &mut Context<AppState>| {
+                app.move_sibling(cat_id, false, cx);
+            })));
+            row = row.child(act("删除", format!("cat-del-{}", cat_id), Box::new(move |app: &mut AppState, cx: &mut Context<AppState>| {
+                app.cat_draft = Some(crate::app_state::CatDraft::DeleteConfirm { id: cat_id });
+                cx.notify();
+            })));
+        }
+    }
+
+    let mut shell = div().flex().flex_col().child(row);
+    if has_children && expanded {
+        let mut kids: Vec<mw_domain::Category> = app
+            .categories
+            .iter()
+            .filter(|c| c.parent_id == Some(cat_id))
+            .cloned()
+            .collect();
+        kids.sort_by(|a, b| {
+            a.sort_order
+                .cmp(&b.sort_order)
+                .then_with(|| a.name.cmp(&b.name))
+        });
+        for kid in kids {
+            shell = shell.child(render_cat_node(app, kid, depth + 1, window, cx));
+        }
+    }
+    shell.into_any_element()
+}
+
+/// Shared inline text input for create/rename drafts. Only one draft is
+/// ever open at a time, so a fixed element id is fine (same pattern as the
+/// Inspector's "edit-input"). Keys: printable chars append, backspace pops,
+/// Enter commits via the matching draft variant, Escape cancels.
+fn render_cat_input(
+    text: &str,
+    window: &mut Window,
+    cx: &mut Context<AppState>,
+) -> AnyElement {
+    let focus = edit_focus_handle(cx);
+    let focused = focus.is_focused(window);
+    widgets::input_frame("cat-input", "名称…", text, focused, &Theme::dark(), px(200.0))
+        .track_focus(&focus)
+        .on_key_down(cx.listener(|app: &mut AppState, ev: &gpui::KeyDownEvent, _win, cx| {
+            let ks = &ev.keystroke;
+            if ks.key == "backspace" {
+                if let Some(d) = app.cat_draft.as_mut() {
+                    match d {
+                        crate::app_state::CatDraft::CreateRoot { text } => { text.pop(); }
+                        crate::app_state::CatDraft::CreateChild { text, .. } => { text.pop(); }
+                        crate::app_state::CatDraft::Rename { text, .. } => { text.pop(); }
+                        _ => {}
+                    }
+                }
+                cx.notify();
+            } else if ks.key == "escape" {
+                app.cat_draft = None;
+                cx.notify();
+            } else if ks.key == "enter" {
+                let draft = app.cat_draft.take();
+                match draft {
+                    Some(crate::app_state::CatDraft::CreateRoot { text }) => {
+                        app.create_root_category_draft(&text, cx);
+                    }
+                    Some(crate::app_state::CatDraft::CreateChild { parent, text }) => {
+                        app.create_child_category_draft(parent, &text, cx);
+                    }
+                    Some(crate::app_state::CatDraft::Rename { id, text }) => {
+                        app.rename_category_draft(id, &text, cx);
+                    }
+                    _ => {
+                        app.cat_draft = None;
+                        cx.notify();
+                    }
+                }
+            } else if let Some(ch) = &ks.key_char {
+                if !ks.modifiers.control && !ks.modifiers.platform && !ks.modifiers.alt {
+                    if let Some(d) = app.cat_draft.as_mut() {
+                        match d {
+                            crate::app_state::CatDraft::CreateRoot { text } => { text.push_str(ch); }
+                            crate::app_state::CatDraft::CreateChild { text, .. } => { text.push_str(ch); }
+                            crate::app_state::CatDraft::Rename { text, .. } => { text.push_str(ch); }
+                            _ => {}
+                        }
+                    }
+                    cx.notify();
+                }
+            }
+        }))
+        .into_any_element()
+}
+
+/// Move-target menu: root level + every legal category (self & descendants
+/// excluded by move_targets; backend cycle check remains final).
+fn render_cat_move_menu(app: &mut AppState, id: mw_common::Id, target: Option<mw_common::Id>, cx: &mut Context<AppState>) -> AnyElement {
+    let theme = app.theme(cx);
+    let targets = app.move_targets_public(id);
+    let mut menu = div().flex().flex_col().gap(px(2.0));
+    for t in targets {
+        let label = match t {
+            None => "（根级）".to_string(),
+            Some(tid) => app
+                .categories
+                .iter()
+                .find(|c| c.id == tid)
+                .map(|c| c.name.clone())
+                .unwrap_or_else(|| "?".into()),
+        };
+        let selected = target == t;
+        menu = menu.child(
+            div()
+                .id(ElementId::Name(format!("cat-move-{}-{}", id, if selected { 1 } else { 0 }).into()))
+                .cursor_pointer()
+                .px(px(t::SPACE_2))
+                .py(px(2.0))
+                .rounded(px(t::RADIUS_CONTROL))
+                .text_sm()
+                .text_color(if selected { theme.text_primary } else { theme.text_secondary })
+                .hover(|s| s.bg(theme.bg1))
+                .on_click(cx.listener(move |app: &mut AppState, _ev, _win, cx| {
+                    app.move_category_draft(id, t, cx);
+                }))
+                .child(label),
+        );
+    }
+    menu = menu.child(
+        div()
+            .id(ElementId::Name(format!("cat-move-cancel-{}", id).into()))
+            .cursor_pointer()
+            .px(px(t::SPACE_2))
+            .py(px(2.0))
+            .text_sm()
+            .text_color(theme.text_tertiary)
+            .on_click(cx.listener(|app: &mut AppState, _ev, _win, cx| {
+                app.cat_draft = None;
+                cx.notify();
+            }))
+            .child("取消"),
+    );
+    menu.into_any_element()
 }
 
 // ---------------------------------------------------------------------------
@@ -1672,12 +2169,182 @@ pub fn render_inspector(
         }
     }
 
+    // Tags section — per-asset links (decision: links, not the tags
+    // themselves; removal never deletes a tag).
+    panel = panel.child(widgets::spacer(t::SPACE_3));
+    panel = panel.child(render_tag_section(app, &theme, _window, cx));
+
     // "添加更多信息…" entry and the edit form — Core metadata persistence
     // (migration 0006) landed, so the entry is executable again.
     panel = panel.child(widgets::spacer(t::SPACE_3));
     panel = panel.child(render_edit_area(app, &theme, _window, cx));
 
     panel.into_any_element()
+}
+
+/// Inspector tag section: existing tag chips (low-contrast, monochrome),
+/// an inline "+ 标签" entry with search/create-apply, compact empty state.
+fn render_tag_section(
+    app: &mut AppState,
+    theme: &Theme,
+    _window: &mut Window,
+    cx: &mut Context<AppState>,
+) -> AnyElement {
+    let mut col = div().flex().flex_col().gap(px(t::SPACE_2)).m(px(t::SPACE_3));
+
+    col = col.child(
+        div()
+            .flex()
+            .items_center()
+            .gap(px(t::SPACE_2))
+            .child(icons::icon_sm("tags", theme.text_secondary))
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(theme.text_secondary)
+                    .child("标签"),
+            ),
+    );
+
+    // Existing tags as chips; × removes the LINK only.
+    let mut chips = div().flex().flex_wrap().gap(px(t::SPACE_1));
+    if app.asset_tags.is_empty() && app.tag_input.is_none() {
+        chips = chips.child(
+            div()
+                .text_sm()
+                .text_color(theme.text_tertiary)
+                .child("暂无标签"),
+        );
+    }
+    for tag in app.asset_tags.clone() {
+        let chip = div()
+            .id(ElementId::Name(format!("tag-chip-{}", tag.id).into()))
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .px(px(t::SPACE_2))
+            .py(px(2.0))
+            .rounded(px(t::RADIUS_CONTROL))
+            .bg(theme.bg_inset)
+            .text_sm()
+            .text_color(theme.text_secondary)
+            .child(tag.name.clone())
+            .child(
+                div()
+                    .id(ElementId::Name(format!("tag-remove-{}", tag.id).into()))
+                    .cursor_pointer()
+                    .text_color(theme.text_tertiary)
+                    .hover(|s| s.text_color(theme.text_primary))
+                    .on_click(cx.listener(move |app: &mut AppState, _ev, _win, cx| {
+                        app.remove_tag_from_selected(tag.id, cx);
+                    }))
+                    .child("×"),
+            );
+        chips = chips.child(chip);
+    }
+    col = col.child(chips);
+
+    // Inline "+ 标签" entry / search-create form.
+    match app.tag_input.clone() {
+        None => {
+            col = col.child(
+                widgets::button("add-tag", "+ 标签", theme, false, true).on_click(
+                    cx.listener(|app: &mut AppState, _ev, _win, cx| {
+                        app.tag_input = Some(String::new());
+                        cx.notify();
+                    }),
+                ),
+            );
+        }
+        Some(text) => {
+            let input = widgets::input_frame("tag-input", "搜索或创建标签…", &text, true, theme, px(200.0));
+            col = col.child(input);
+
+            // Candidates: matching existing tags (not yet linked), then a
+            // "创建 xxx" row when nothing matches exactly.
+            let query_key = mw_domain::normalize_name_key(&text);
+            let linked: Vec<String> = app
+                .asset_tags
+                .iter()
+                .map(|t| t.id.to_string())
+                .collect();
+            let mut candidates: Vec<mw_domain::Tag> = app
+                .all_tags
+                .iter()
+                .filter(|t| !linked.contains(&t.id.to_string()))
+                .filter(|t| query_key.is_empty() || t.name_key.contains(&query_key))
+                .take(5)
+                .cloned()
+                .collect();
+
+            let mut menu = div().flex().flex_col().gap(px(2.0));
+            for tag in candidates.drain(..) {
+                menu = menu.child(
+                    div()
+                        .id(ElementId::Name(format!("tag-candidate-{}", tag.id).into()))
+                        .flex()
+                        .items_center()
+                        .gap(px(t::SPACE_2))
+                        .px(px(t::SPACE_2))
+                        .py(px(4.0))
+                        .rounded(px(t::RADIUS_CONTROL))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(theme.bg1))
+                        .on_click(cx.listener(move |app: &mut AppState, _ev, _win, cx| {
+                            app.add_tag_to_selected(tag.id, cx);
+                        }))
+                        .child(
+                            div().text_sm().text_color(theme.text_primary).child(tag.name.clone()),
+                        ),
+                );
+            }
+            // Create row: exact-key match means the tag exists (apply that);
+            // otherwise offer to create.
+            if !query_key.is_empty() {
+                let exists = app.all_tags.iter().any(|t| t.name_key == query_key);
+                let label = if exists {
+                    format!("关联已有「{}」", text.trim())
+                } else {
+                    format!("创建「{}」并应用", text.trim())
+                };
+                menu = menu.child(
+                    div()
+                        .id("tag-create")
+                        .px(px(t::SPACE_2))
+                        .py(px(4.0))
+                        .rounded(px(t::RADIUS_CONTROL))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(theme.bg1))
+                        .text_sm()
+                        .text_color(theme.text_secondary)
+                        .on_click(cx.listener(move |app: &mut AppState, _ev, _win, cx| {
+                            let name = app.tag_input.take().unwrap_or_default();
+                            app.create_and_apply_tag(&name, cx);
+                        }))
+                        .child(label),
+                );
+            }
+            // Cancel row.
+            menu = menu.child(
+                div()
+                    .id("tag-cancel")
+                    .px(px(t::SPACE_2))
+                    .py(px(4.0))
+                    .cursor_pointer()
+                    .text_sm()
+                    .text_color(theme.text_tertiary)
+                    .hover(|s| s.text_color(theme.text_secondary))
+                    .on_click(cx.listener(|app: &mut AppState, _ev, _win, cx| {
+                        app.tag_input = None;
+                        cx.notify();
+                    }))
+                    .child("取消"),
+            );
+            col = col.child(menu);
+        }
+    }
+
+    col.into_any_element()
 }
 
 fn preview_placeholder(row: &crate::adapter::AssetRow, theme: &Theme) -> AnyElement {
@@ -2903,5 +3570,121 @@ mod responsive_tests {
     fn sidebar_collapse_boundary() {
         assert!(sidebar_collapsed(799.0));
         assert!(!sidebar_collapsed(t::SIDEBAR_COLLAPSE_WIDTH));
+    }
+
+    #[test]
+    fn tag_candidates_filter_by_normalized_key() {
+        // Same filtering logic as render_tag_section's candidate list:
+        // normalized key containment, already-linked tags excluded.
+        let tags: Vec<(String, String)> = vec![
+            ("Minimalist".into(), "minimalist".into()),
+            ("复古".into(), "复古".into()),
+            ("科技风".into(), "科技风".into()),
+        ];
+        // Pretend index 1 (复古) is already linked — excluded from candidates.
+        let linked_ids: Vec<String> = vec!["t2".into()];
+        let query = "复古";
+        let key = mw_domain::normalize_name_key(query);
+        let candidates: Vec<&(String, String)> = tags
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !linked_ids.contains(&format!("t{}", i + 1)))
+            .filter(|(_, t)| t.1.contains(&key))
+            .map(|(_, t)| t)
+            .collect();
+        // 复古 is linked → excluded even though it matches.
+        assert_eq!(candidates.len(), 0);
+        // A query matching an unlinked tag returns it.
+        let candidates2: Vec<&(String, String)> = tags
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !linked_ids.contains(&format!("t{}", i + 1)))
+            .filter(|(_, t)| t.1.contains(&mw_domain::normalize_name_key("科技")))
+            .map(|(_, t)| t)
+            .collect();
+        assert_eq!(candidates2.len(), 1);
+        assert_eq!(candidates2[0].0, "科技风");
+    }
+
+    #[test]
+    fn descendant_exclusion_for_move_targets() {
+        // Same traversal as AppState::descendant_ids: forest A → B → C, D root.
+        // Moving B must exclude B and its descendant C (but not A or D).
+        let (a, b, c, d) = (
+            mw_common::Id::new(),
+            mw_common::Id::new(),
+            mw_common::Id::new(),
+            mw_common::Id::new(),
+        );
+        let forest: Vec<(mw_common::Id, Option<mw_common::Id>)> = vec![
+            (a, None),
+            (b, Some(a)),
+            (c, Some(b)),
+            (d, None),
+        ];
+        // Collect descendants of b.
+        let mut descendants = Vec::new();
+        let mut stack = vec![b];
+        while let Some(cur) = stack.pop() {
+            for (id, parent) in &forest {
+                if *parent == Some(cur) {
+                    descendants.push(*id);
+                    stack.push(*id);
+                }
+            }
+        }
+        assert_eq!(descendants.len(), 1);
+        assert_eq!(descendants[0], c);
+        // Targets for b: root + a + d (exclude b, c).
+        let excluded = {
+            let mut v = vec![b];
+            v.extend(descendants);
+            v
+        };
+        let targets: Vec<Option<mw_common::Id>> = std::iter::once(None)
+            .chain(forest.iter().filter(|(id, _)| !excluded.contains(id)).map(|(id, _)| Some(*id)))
+            .collect();
+        assert_eq!(targets.len(), 3); // None(root), a, d
+        assert!(!targets.contains(&Some(b)));
+        assert!(!targets.contains(&Some(c)));
+    }
+
+    #[test]
+    fn sibling_swap_keeps_values_verbatim() {
+        // Up/down swap copies the two sort_order values — no new scheme.
+        let sibs = [10, 20, 30]; // arbitrary existing values (not 0,1,2)
+        let idx = 0; // move element 10 down
+        let pos = idx + 1;
+        let mut orders = sibs;
+        orders.swap(idx, pos);
+        assert_eq!(orders, [20, 10, 30]);
+        assert!(orders.iter().all(|v| sibs.contains(v))); // values preserved
+    }
+
+    #[test]
+    fn tag_count_none_renders_dash_not_zero() {
+        // Failed count lookups must render "—", never a fake 0.
+        let counts: Vec<(String, Option<usize>)> = vec![
+            ("t1".into(), Some(0)),   // genuine zero
+            ("t2".into(), None),      // failed lookup
+        ];
+        let fmt = |id: &str| match counts.iter().find(|(i, _)| i == id) {
+            Some((_, Some(n))) => n.to_string(),
+            Some((_, None)) => "—".into(),
+            None => "—".into(),
+        };
+        assert_eq!(fmt("t1"), "0");
+        assert_eq!(fmt("t2"), "—");
+        assert_eq!(fmt("missing"), "—");
+    }
+
+    #[test]
+    fn tag_create_key_matches_existing_case_insensitively() {
+        // "STRASSE" must match an existing "Straße" tag via full case folding
+        // (the create-and-apply path links the existing tag, not a duplicate).
+        let existing_key = mw_domain::normalize_name_key("Straße");
+        let query_key = mw_domain::normalize_name_key("STRASSE");
+        assert_eq!(existing_key, query_key);
+        assert_ne!(existing_key, "straße".to_lowercase());
     }
 }

@@ -283,6 +283,60 @@ mod tests {
         h.categories.delete_category(root.id).unwrap();
     }
 
+    /// S05: sibling tie sort_order — display order falls back to name ASC
+    /// (the documented list_all semantics; GPT phase-6 watch point).
+    #[test]
+    fn s05_sibling_tie_order_by_name() {
+        let h = Harness::new();
+        let r = h.categories.create_root_category("R", 0).unwrap();
+        h.categories.create_child_category(r.id, "zed", 3).unwrap();
+        h.categories
+            .create_child_category(r.id, "alpha", 3)
+            .unwrap();
+        let kids: Vec<Category> = h
+            .categories
+            .list_categories()
+            .unwrap()
+            .into_iter()
+            .filter(|c| c.parent_id == Some(r.id))
+            .collect();
+        assert_eq!(kids.len(), 2);
+        assert_eq!(kids[0].name, "alpha"); // tie on sort_order → name ASC
+        assert_eq!(kids[1].name, "zed");
+    }
+
+    /// S06: tag and category dimensions on the same asset are independent
+    /// through the service layer (cross-feature regression).
+    #[test]
+    fn s06_tag_category_same_asset_independent() {
+        let h = Harness::new();
+        let asset_id = h.make_asset("dual.jpg");
+        let t = h.tags.create_tag("dual").unwrap();
+        let c = h.categories.create_root_category("Dual", 0).unwrap();
+        h.tags.tag_asset(asset_id, t.id).unwrap();
+        h.categories.category_asset(c.id, asset_id).unwrap();
+
+        assert_eq!(h.tags.list_tags_of_asset(asset_id).unwrap().len(), 1);
+        assert_eq!(
+            h.categories
+                .list_categories_of_asset(asset_id)
+                .unwrap()
+                .len(),
+            1
+        );
+
+        // Untag only — category link untouched.
+        h.tags.untag_asset(asset_id, t.id).unwrap();
+        assert!(h.tags.list_tags_of_asset(asset_id).unwrap().is_empty());
+        assert_eq!(
+            h.categories
+                .list_categories_of_asset(asset_id)
+                .unwrap()
+                .len(),
+            1
+        );
+    }
+
     /// S04: soft-deleted asset — tags/categories hidden by default,
     /// visible historically, links kept (decision B).
     #[test]
