@@ -1,0 +1,59 @@
+[workspace]
+resolver = "2"
+members = [
+    "apps/desktop",
+    "apps/server",
+    "crates/mw-common",
+    "crates/mw-domain",
+    "crates/mw-database",
+    "crates/mw-storage",
+    "crates/mw-filesystem",
+    "crates/mw-application",
+    "crates/mw-media",
+    "crates/mw-task",
+    "crates/mw-core",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+authors = ["media-workspace contributors"]
+repository = "https://example.com/media-workspace"
+
+[workspace.dependencies]
+# Internal crates
+mw-common = { path = "crates/mw-common", version = "0.1.0" }
+mw-domain = { path = "crates/mw-domain", version = "0.1.0" }
+mw-database = { path = "crates/mw-database", version = "0.1.0" }
+mw-storage = { path = "crates/mw-storage", version = "0.1.0" }
+mw-filesystem = { path = "crates/mw-filesystem", version = "0.1.0" }
+mw-application = { path = "crates/mw-application", version = "0.1.0" }
+mw-core = { path = "crates/mw-core", version = "0.1.0" }
+mw-media = { path = "crates/mw-media", version = "0.1.0" }
+mw-task = { path = "crates/mw-task", version = "0.1.0" }
+
+# Error & identity
+thiserror = "2"
+uuid = { version = "1", features = ["v7", "serde"] }
+
+# Time
+chrono = { version = "0.4", features = ["serde"] }
+
+# Logging / tracing
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Database
+rusqlite = { version = "0.44", features = ["bundled"] }
+
+# HTTP (server only)
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time", "sync"] }
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
+
+# Config
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1" }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }

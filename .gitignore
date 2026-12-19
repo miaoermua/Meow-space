@@ -1,0 +1,37 @@
+# TEMPORARY (2026-12-18): docs 暂时不入库，用户确认后移除本段
+/docs/
+
+# Build artifacts
+/target/
+/target-*/
+**/target/
+**/*.rs.bk
+
+# Alma workspace state (todos, snapshots)
+/.alma/
+/.alma-snapshots/
+
+# Local databases & data
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+/data/
+/poc/*/poc-data/
+
+# IDE / editor
+.idea/
+.vscode/
+*.swp
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env / secrets
+.env
+.env.local
+# POC runtime data (gpui-window)
+/poc/gpui-window/poc-data/
+/poc/gpui-window/target/
