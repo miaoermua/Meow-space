@@ -6,7 +6,7 @@
 //! `.text_color()` — which is how a single SVG serves both the resting
 //! (`text_secondary`) and selected (`text_primary`) states.
 
-use gpui::{Hsla, InteractiveElement, SharedString, Styled, px, svg};
+use gpui::{Hsla, SharedString, Styled, px, svg};
 use std::path::PathBuf;
 use std::sync::LazyLock;
 
@@ -27,14 +27,20 @@ pub fn icon_path(name: &str) -> PathBuf {
 ///
 /// Keeping the list closed makes it easy to audit that no Unicode/Emoji
 /// stand-in slipped in.
-pub const ICON_NAMES: [&str; 23] = [
+pub const ICON_NAMES: [&str; 29] = [
     "audio-lines",
     "chevron-down",
     "chevron-right",
     "clock",
     "file",
+    "file-archive",
+    "file-audio",
+    "file-image",
+    "file-text",
+    "file-video",
     "folder",
     "folder-plus",
+    "grid-2x2",
     "heart",
     "history",
     "image",

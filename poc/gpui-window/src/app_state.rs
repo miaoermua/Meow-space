@@ -61,6 +61,11 @@ impl SidebarItem {
 }
 
 /// Sorting cycles through these three (spec §7.3).
+///
+/// Kept as the single source of truth for ordering; the POC no longer shows a
+/// dedicated sort button (the spec's topbar has no sort entry), but the order
+/// logic itself remains live for `visible_rows`.
+#[allow(dead_code)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SortOrder {
     TimeDesc,
@@ -136,6 +141,14 @@ pub enum CatDraft {
     /// against the descendant set before commit.
     Move { id: Id, target: Option<Id> },
     /// Deleting `id`: pending confirmation.
+    DeleteConfirm { id: Id },
+}
+
+/// Tags-page inline draft: create / rename / delete confirmation.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum TagDraft {
+    Create { text: String },
+    Rename { id: Id, text: String },
     DeleteConfirm { id: Id },
 }
 
@@ -265,6 +278,14 @@ pub struct AppState {
     /// Categories-page draft state. `None` = idle; variants below keep the
     /// page's inline inputs in one place (no scattered temporaries).
     pub cat_draft: Option<CatDraft>,
+    /// Tags-page inline draft (create / rename / delete confirm).
+    pub tag_draft: Option<TagDraft>,
+    /// Categories assigned to the currently selected asset (Inspector).
+    pub asset_categories: Vec<mw_domain::Category>,
+    /// Whether the Inspector's inline category picker is open.
+    pub cat_picker_open: bool,
+    /// Category browse filter: (category_id, category_name, asset_ids).
+    pub category_filter: Option<(Id, String, Vec<Id>)>,
     /// Status line for Core errors / successes (bottom of sidebar).
     pub status: String,
     /// Settings tab when the settings workspace is open.
@@ -376,6 +397,10 @@ impl AppState {
             categories: Vec::new(),
             expanded_categories: std::collections::HashSet::new(),
             cat_draft: None,
+            tag_draft: None,
+            asset_categories: Vec::new(),
+            cat_picker_open: false,
+            category_filter: None,
             status: String::new(),
             settings_tab: SettingsTab::General,
             system_is_dark,
@@ -423,6 +448,9 @@ impl AppState {
         // tag. The id set was resolved once when the filter was set (one
         // list_assets_by_tag call), so render never re-queries.
         if let Some((_tag_id, keep)) = &self.tag_filter {
+            rows.retain(|r| keep.contains(&r.asset.id));
+        }
+        if let Some((_cat_id, _name, keep)) = &self.category_filter {
             rows.retain(|r| keep.contains(&r.asset.id));
         }
         // Local name filter on top of Core's own filter (belt and braces:
@@ -544,8 +572,47 @@ impl AppState {
         self.selected = Some(id);
         self.editing = None;
         self.tag_input = None;
+        self.cat_picker_open = false;
         self.refresh_asset_tags();
+        self.refresh_asset_categories();
         cx.notify();
+    }
+
+    pub fn clear_selection(&mut self, cx: &mut Context<Self>) {
+        if self.selected.is_some() {
+            self.selected = None;
+            self.editing = None;
+            self.tag_input = None;
+            self.cat_picker_open = false;
+            self.asset_tags.clear();
+            self.asset_categories.clear();
+            self.inspector_expanded = false;
+            cx.notify();
+        }
+    }
+
+    pub fn step_selection(&mut self, delta: isize, cx: &mut Context<Self>) {
+        let rows = self.visible_rows();
+        if rows.is_empty() {
+            return;
+        }
+        let next_idx = match self.selected.and_then(|id| rows.iter().position(|r| r.id() == id)) {
+            Some(idx) => {
+                let target = idx as isize + delta;
+                target.clamp(0, rows.len() as isize - 1) as usize
+            }
+            None => {
+                if delta >= 0 {
+                    0
+                } else {
+                    rows.len() - 1
+                }
+            }
+        };
+        let next_id = rows[next_idx].id();
+        if self.selected != Some(next_id) {
+            self.select(next_id, cx);
+        }
     }
 
     /// Reload the selected asset's tags + the all-tags cache from Core.
@@ -597,6 +664,147 @@ impl AppState {
     pub fn clear_tag_filter(&mut self, cx: &mut Context<Self>) {
         self.tag_filter = None;
         cx.notify();
+    }
+
+    /// Reload the selected asset's categories + the full category forest.
+    pub fn refresh_asset_categories(&mut self) {
+        let Some(id) = self.selected else {
+            self.asset_categories.clear();
+            return;
+        };
+        match self.adapter.list_categories_of_asset(id) {
+            Ok(cats) => self.asset_categories = cats,
+            Err(e) => {
+                self.asset_categories.clear();
+                self.status = format!("Core 错误：{e}");
+                self.status_ok = false;
+            }
+        }
+        if let Ok(all) = self.adapter.list_categories() {
+            self.categories = all;
+        }
+    }
+
+    pub fn add_category_to_selected(&mut self, category_id: Id, cx: &mut Context<Self>) {
+        let Some(asset_id) = self.selected else {
+            return;
+        };
+        match self.adapter.category_asset(category_id, asset_id) {
+            Ok(()) => {
+                self.refresh_asset_categories();
+                self.cat_picker_open = false;
+                self.status.clear();
+                self.status_ok = true;
+            }
+            Err(e) => {
+                self.status = format!("关联分类失败：{e}");
+                self.status_ok = false;
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn remove_category_from_selected(&mut self, category_id: Id, cx: &mut Context<Self>) {
+        let Some(asset_id) = self.selected else {
+            return;
+        };
+        match self.adapter.uncategory_asset(category_id, asset_id) {
+            Ok(()) => {
+                self.refresh_asset_categories();
+                self.status.clear();
+                self.status_ok = true;
+            }
+            Err(e) => {
+                self.status = format!("移除分类失败：{e}");
+                self.status_ok = false;
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn filter_by_category(&mut self, category_id: Id, name: String, cx: &mut Context<Self>) {
+        match self.adapter.list_assets_by_category(category_id) {
+            Ok(assets) => {
+                let ids: Vec<Id> = assets.iter().map(|a| a.id).collect();
+                self.category_filter = Some((category_id, name, ids));
+                self.sidebar = SidebarItem::AllAssets;
+                self.selected = None;
+                self.status.clear();
+                self.status_ok = true;
+            }
+            Err(e) => {
+                self.status = format!("筛选分类失败：{e}");
+                self.status_ok = false;
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn clear_category_filter(&mut self, cx: &mut Context<Self>) {
+        self.category_filter = None;
+        self.selected = None;
+        cx.notify();
+    }
+
+    pub fn create_tag_page(&mut self, name: &str, cx: &mut Context<Self>) {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            return;
+        }
+        match self.adapter.create_tag(trimmed) {
+            Ok(_) => {
+                self.tag_draft = None;
+                self.status.clear();
+                self.status_ok = true;
+                self.refresh_tag_counts(cx);
+            }
+            Err(e) => {
+                self.status = format!("创建标签失败：{e}");
+                self.status_ok = false;
+                cx.notify();
+            }
+        }
+    }
+
+    pub fn rename_tag_page(&mut self, id: Id, name: &str, cx: &mut Context<Self>) {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            return;
+        }
+        match self.adapter.rename_tag(id, trimmed) {
+            Ok(_) => {
+                self.tag_draft = None;
+                self.status.clear();
+                self.status_ok = true;
+                self.refresh_asset_tags();
+                self.refresh_tag_counts(cx);
+            }
+            Err(e) => {
+                self.status = format!("重命名标签失败：{e}");
+                self.status_ok = false;
+                cx.notify();
+            }
+        }
+    }
+
+    pub fn delete_tag_confirmed(&mut self, id: Id, cx: &mut Context<Self>) {
+        match self.adapter.delete_tag(id) {
+            Ok(()) => {
+                self.tag_draft = None;
+                if self.tag_filter.as_ref().is_some_and(|(tid, _)| *tid == id) {
+                    self.tag_filter = None;
+                }
+                self.status.clear();
+                self.status_ok = true;
+                self.refresh_asset_tags();
+                self.refresh_tag_counts(cx);
+            }
+            Err(e) => {
+                self.status = format!("删除标签失败：{e}");
+                self.status_ok = false;
+                cx.notify();
+            }
+        }
     }
 
     /// Load the Tags page: all tags + per-tag asset counts.
@@ -944,6 +1152,7 @@ impl AppState {
     }
 
     /// Cycle the sort order.
+    #[allow(dead_code)]
     pub fn cycle_sort(&mut self, cx: &mut Context<Self>) {
         self.sort = self.sort.next();
         cx.notify();

@@ -68,7 +68,7 @@ pub fn render_settings(
         SettingsTab::General => general_tab(app, &theme, cx),
         SettingsTab::Connections => empty_tab(&theme),
         SettingsTab::Storage => storage_tab(app, &theme),
-        SettingsTab::About => about_tab(app, &theme, cx),
+        SettingsTab::About => about_tab(app, &theme),
     };
 
     div()
@@ -90,7 +90,7 @@ pub fn render_settings(
 
 /// 通用：theme tri-state + grid density slider. Both are real: appearance
 /// swaps the whole palette; density re-renders the grid and persists.
-fn general_tab(app: &mut AppState, theme: &Theme, cx: &mut Context<AppState>) -> AnyElement {
+fn general_tab(_app: &mut AppState, theme: &Theme, cx: &mut Context<AppState>) -> AnyElement {
     let current = settings::settings(cx).appearance.mode();
     let density = settings::settings(cx).grid_density;
 
@@ -222,74 +222,234 @@ pub fn open_in_file_manager(path: &str) {
     let _ = std::process::Command::new("nautilus").arg(path).spawn();
 }
 
-fn about_tab(app: &mut AppState, theme: &Theme, cx: &mut Context<AppState>) -> AnyElement {
+fn about_tab(app: &mut AppState, theme: &Theme) -> AnyElement {
     let db_label = crate::main_loop::db_path_label();
-    div()
+    let principles: [(&str, &str, &str); 4] = [
+        (
+            "01",
+            "不修改原始素材",
+            "原始文件与管理元数据分离，绝不向原始文件内部写入软件专属信息。",
+        ),
+        (
+            "02",
+            "文件与资产分离",
+            "文件内容（Blob）、资产记录（Asset）与历史版本（Version）独立管理并按哈希去重。",
+        ),
+        (
+            "03",
+            "以项目文件夹为核心",
+            "项目文件夹负责组织实际文件，Meow 负责管理文件、完整性校验与元数据关系。",
+        ),
+        (
+            "04",
+            "Desktop-first，用户拥有数据",
+            "完整独立可离线运行，不设封闭云盘与迁移壁垒，随时可访问原始文件与迁移数据库。",
+        ),
+    ];
+
+    let mut page = div()
         .p(px(t::SPACE_4))
         .flex()
         .flex_col()
-        .gap_2()
-        .max_w(px(560.0))
-        .child(
+        .gap(px(t::SPACE_4))
+        .max_w(px(620.0));
+
+    // Editorial title + mono version pill + V2 positioning tagline.
+    page = page.child(
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(t::SPACE_1))
+            .pb(px(t::SPACE_3))
+            .border_b_1()
+            .border_color(theme.border)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(t::SPACE_2))
+                    .child(
+                        div()
+                            .text_color(theme.text_primary)
+                            .text_size(px(t::DISPLAY_SIZE))
+                            .line_height(relative(t::DISPLAY_LINE / t::DISPLAY_SIZE))
+                            .font_weight(t::DISPLAY_WEIGHT)
+                            .child("Meow"),
+                    )
+                    .child(
+                        div()
+                            .px(px(6.0))
+                            .py(px(2.0))
+                            .rounded(px(t::RADIUS_THUMBNAIL))
+                            .bg(theme.bg1)
+                            .border_1()
+                            .border_color(theme.border)
+                            .font_family(t::FONT_MONO)
+                            .text_color(theme.text_secondary)
+                            .text_size(px(t::MICRO_SIZE))
+                            .child("v0.1.0 · MEDIA WORKSPACE"),
+                    ),
+            )
+            .child(
+                div()
+                    .text_color(theme.text_primary)
+                    .text_size(px(t::BODY_SIZE))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .child("围绕项目文件夹工作的数字资产管理工具"),
+            ),
+    );
+
+    // V2 product description.
+    page = page.child(
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(t::SPACE_2))
+            .child(
+                div()
+                    .text_color(theme.text_secondary)
+                    .text_size(px(t::BODY_SIZE))
+                    .line_height(relative(t::BODY_LINE / t::BODY_SIZE))
+                    .child("Meow（Media Workspace）帮助用户管理项目中的图片、视频、音乐、字体、字幕、工程文件、压缩包及其他素材，记录来源、版权、用途与 AI 生成情况，并管理项目的素材收集、完整性、备份和交付。"),
+            )
+            .child(
+                div()
+                    .text_color(theme.text_tertiary)
+                    .text_size(px(t::CAPTION_SIZE))
+                    .line_height(relative(t::CAPTION_LINE / t::CAPTION_SIZE))
+                    .child("它不替代文件管理器，也不建立封闭云盘——项目文件夹负责组织实际文件，Meow 负责管理文件及其元数据之间的关系。"),
+            ),
+    );
+
+    // Core principles index (01..04).
+    let mut principles_box = div()
+        .flex()
+        .flex_col()
+        .border_t_1()
+        .border_color(theme.border);
+    for (num, title, desc) in principles {
+        principles_box = principles_box.child(
             div()
-                .text_color(theme.text_primary)
-                .text_size(px(t::DISPLAY_SIZE))
-                .line_height(relative(t::DISPLAY_LINE / t::DISPLAY_SIZE))
-                .font_weight(t::DISPLAY_WEIGHT)
-                .child("Meow"),
-        )
-        .child(
-            div()
-                .text_color(theme.text_secondary)
-                .text_size(px(t::BODY_SIZE))
-                .child("v0.1.0"),
-        )
-        .child(
-            div()
-                .text_color(theme.text_tertiary)
-                .text_size(px(t::CAPTION_SIZE))
-                .child("© 2026 Meow"),
-        )
-        .child(widgets::spacer(t::SPACE_2))
-        .child(
-            div()
-                .text_color(theme.text_tertiary)
-                .text_size(px(t::MICRO_SIZE))
-                .child("数据摘要（real）"),
-        )
-        .child(
-            div()
-                .id("db-path")
-                .w_full()
-                .px(px(t::SPACE_2))
-                .py(px(t::SPACE_1))
-                .rounded(px(t::RADIUS_CONTROL))
-                .bg(theme.bg1)
-                .border_1()
+                .flex()
+                .items_start()
+                .gap(px(t::SPACE_3))
+                .py(px(t::SPACE_2))
+                .border_b_1()
                 .border_color(theme.border)
-                .font_family(t::FONT_MONO)
-                .text_color(theme.text_primary)
-                .text_size(px(t::CAPTION_SIZE))
-                .line_clamp(2)
-                .cursor_pointer()
-                .hover(move |s| s.border_color(theme.text_tertiary))
-                .on_click({
-                    let label = db_label.clone();
-                    move |_ev, _win, cx| {
-                        // Click-to-copy is real: writes to the system clipboard.
-                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(label.clone()));
-                    }
-                })
-                .child(db_label),
-        )
-        .child(widgets::spacer(t::SPACE_1))
-        .child(
-            div()
-                .text_color(theme.text_tertiary)
-                .text_size(px(t::MICRO_SIZE))
-                .child(format!("素材数量：{}", app.assets.len())),
-        )
-        .into_any_element()
+                .child(
+                    div()
+                        .w(px(24.0))
+                        .flex_shrink_0()
+                        .font_family(t::FONT_MONO)
+                        .font_features(t::tabular_nums())
+                        .text_color(theme.text_tertiary)
+                        .text_size(px(t::MICRO_SIZE))
+                        .pt(px(2.0))
+                        .child(num),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.0))
+                        .min_w_0()
+                        .child(
+                            div()
+                                .text_color(theme.text_primary)
+                                .text_size(px(t::BODY_STRONG_SIZE))
+                                .font_weight(t::BODY_STRONG_WEIGHT)
+                                .child(title),
+                        )
+                        .child(
+                            div()
+                                .text_color(theme.text_secondary)
+                                .text_size(px(t::CAPTION_SIZE))
+                                .line_height(relative(t::CAPTION_LINE / t::CAPTION_SIZE))
+                                .child(desc),
+                        ),
+                ),
+        );
+    }
+    page = page.child(
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(t::SPACE_2))
+            .child(
+                div()
+                    .font_family(t::FONT_MONO)
+                    .text_color(theme.text_tertiary)
+                    .text_size(px(t::MICRO_SIZE))
+                    .child("CORE PRINCIPLES"),
+            )
+            .child(principles_box),
+    );
+
+    // Local data summary (real Core state).
+    let stats_row = div()
+        .flex()
+        .items_center()
+        .gap(px(t::SPACE_4))
+        .font_family(t::FONT_MONO)
+        .font_features(t::tabular_nums())
+        .text_color(theme.text_secondary)
+        .text_size(px(t::CAPTION_SIZE))
+        .child(format!("素材 {}", app.assets.len()))
+        .child(format!("项目 {}", app.projects.len()))
+        .child(format!("标签 {}", app.all_tags.len()))
+        .child(format!("分类 {}", app.categories.len()));
+
+    page = page.child(
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(t::SPACE_2))
+            .child(
+                div()
+                    .font_family(t::FONT_MONO)
+                    .text_color(theme.text_tertiary)
+                    .text_size(px(t::MICRO_SIZE))
+                    .child("LOCAL WORKSPACE"),
+            )
+            .child(stats_row)
+            .child(
+                div()
+                    .id("db-path")
+                    .w_full()
+                    .px(px(t::SPACE_2))
+                    .py(px(6.0))
+                    .rounded(px(t::RADIUS_CONTROL))
+                    .bg(theme.bg1)
+                    .border_1()
+                    .border_color(theme.border)
+                    .font_family(t::FONT_MONO)
+                    .text_color(theme.text_primary)
+                    .text_size(px(t::CAPTION_SIZE))
+                    .line_clamp(2)
+                    .cursor_pointer()
+                    .tooltip(widgets::tooltip_builder("点击复制本地存储路径", *theme))
+                    .hover(move |s| s.border_color(theme.border_control_hover))
+                    .on_click({
+                        let label = db_label.clone();
+                        move |_ev, _win, cx| {
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(label.clone()));
+                        }
+                    })
+                    .child(db_label),
+            ),
+    );
+
+    // Footer.
+    page = page.child(
+        div()
+            .pt(px(t::SPACE_2))
+            .font_family(t::FONT_MONO)
+            .text_color(theme.text_tertiary)
+            .text_size(px(t::MICRO_SIZE))
+            .child("© 2026 Meow · Media Workspace"),
+    );
+
+    page.into_any_element()
 }
 
 fn empty_tab(theme: &Theme) -> AnyElement {

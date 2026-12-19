@@ -48,9 +48,27 @@ pub struct Theme {
     pub text_tertiary: Hsla,
     /// Dividers / card hairlines.
     pub border: Hsla,
+    /// Input/button border in its resting state (#e4e4e7 light, #3f3f46 dark).
+    pub border_control: Hsla,
+    /// Input/button border on hover (#d4d4d8 light, #52525b dark).
+    pub border_control_hover: Hsla,
+    /// Input/button border when focused (#71717a light, #a1a1aa dark).
+    pub border_control_focus: Hsla,
+    /// Control hover surface (#f4f4f5 light, #27272a dark).
+    pub hover: Hsla,
+    /// Control pressed surface (#e4e4e7 light, #3f3f46 dark).
+    pub pressed: Hsla,
+    /// Grid card preview surface (#f4f4f5 light, #18181b dark).
+    pub surface_muted: Hsla,
     /// Selected indicator bar + text selection highlight. Dark gray on
     /// purpose — a small area, never a bright accent.
     pub accent: Hsla,
+    /// High-contrast inverted surface (e.g. primary CTA, active pill).
+    pub inverted_bg: Hsla,
+    /// High-contrast inverted foreground text/icon.
+    pub inverted_fg: Hsla,
+    /// High-contrast border for selected cards / active outlines.
+    pub border_strong: Hsla,
     /// Semantic state slots (currently unassigned).
     pub state: StateColors,
 }
@@ -113,7 +131,16 @@ impl Theme {
             text_secondary: hsla(0.0, 0.0, 0.5412, 1.0), // #8A8A8A
             text_tertiary: hsla(0.0, 0.0, 0.3529, 1.0),  // #5A5A5A
             border: hsla(0.0, 0.0, 0.1804, 1.0),         // #2E2E2E
+            border_control: hsla(0.0, 0.0, 0.2471, 1.0), // #3F3F46
+            border_control_hover: hsla(0.0, 0.0, 0.3216, 1.0), // #52525B
+            border_control_focus: hsla(0.0, 0.0, 0.6353, 1.0), // #A1A1AA
+            hover: hsla(0.0, 0.0, 0.1529, 1.0),          // #27272A
+            pressed: hsla(0.0, 0.0, 0.2471, 1.0),        // #3F3F46
+            surface_muted: hsla(0.0, 0.0, 0.0941, 1.0),  // #18181B
             accent: hsla(0.0, 0.0, 0.2392, 1.0),         // #3D3D3D
+            inverted_bg: hsla(0.0, 0.0, 0.9098, 1.0),    // #E8E8E8
+            inverted_fg: hsla(0.0, 0.0, 0.0667, 1.0),    // #111111
+            border_strong: hsla(0.0, 0.0, 0.9098, 1.0),  // #E8E8E8
             state: StateColors::none(),
         }
     }
@@ -128,7 +155,16 @@ impl Theme {
             text_secondary: hsla(0.0, 0.0, 0.4314, 1.0), // #6E6E6E
             text_tertiary: hsla(0.0, 0.0, 0.6196, 1.0),  // #9E9E9E
             border: hsla(0.0, 0.0, 0.8627, 1.0),         // #DCDCDC
+            border_control: hsla(0.0, 0.0, 0.8941, 1.0), // #E4E4E7
+            border_control_hover: hsla(0.0, 0.0, 0.8314, 1.0), // #D4D4D8
+            border_control_focus: hsla(0.0, 0.0, 0.4431, 1.0), // #71717A
+            hover: hsla(0.0, 0.0, 0.9569, 1.0),          // #F4F4F5
+            pressed: hsla(0.0, 0.0, 0.8941, 1.0),        // #E4E4E7
+            surface_muted: hsla(0.0, 0.0, 0.9569, 1.0),  // #F4F4F5
             accent: hsla(0.0, 0.0, 0.7804, 1.0),         // #C7C7C7
+            inverted_bg: hsla(0.0, 0.0, 0.1020, 1.0),    // #1A1A1A
+            inverted_fg: hsla(0.0, 0.0, 1.0000, 1.0),    // #FFFFFF
+            border_strong: hsla(0.0, 0.0, 0.1020, 1.0),  // #1A1A1A
             state: StateColors::none(),
         }
     }
@@ -203,7 +239,16 @@ mod tests {
                 theme.text_secondary,
                 theme.text_tertiary,
                 theme.border,
+                theme.border_control,
+                theme.border_control_hover,
+                theme.border_control_focus,
+                theme.hover,
+                theme.pressed,
+                theme.surface_muted,
                 theme.accent,
+                theme.inverted_bg,
+                theme.inverted_fg,
+                theme.border_strong,
             ];
             for token in tokens {
                 assert_eq!(token.s, 0.0, "token is not neutral: {:?}", token);

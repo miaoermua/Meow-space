@@ -1,7 +1,7 @@
 # Meow-space
 Manage Everything, Organize Work.
 
-一个以 Rust 编写的媒体素材管理工作区（monorepo 骨架，第一轮 Coding 任务）。
+一个开源的 DAM 软件，统一管理数字资产，面向个人和团队（WIP）。
 
 > 状态：骨架阶段。仅打通「Desktop / Server → Core → Application → Domain / Database / Storage」的最小调用链，不含任何业务功能实现。
 
@@ -68,4 +68,4 @@ curl http://127.0.0.1:3000/api/v1/assets
 
 ## License
 
-MIT，见 [LICENSE](LICENSE)。贡献方式见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+Apache-2.0，见 [LICENSE](LICENSE)。贡献方式见 [CONTRIBUTING.md](CONTRIBUTING.md)。

@@ -12,7 +12,6 @@ use mw_core::Core;
 
 use crate::app_state::AppState;
 use crate::icons;
-use crate::settings_view;
 use crate::tokens as t;
 use crate::views;
 use crate::widgets;
@@ -78,12 +77,60 @@ impl Render for MeowWindow {
             let collapsed_inspector =
                 views::inspector_collapsed(width, app.selected.is_some(), app.inspector_expanded);
 
+            let search_focus_for_keys = self.search_focus.clone();
+            let state_for_keys = self.state.clone();
             let mut root = div()
+                .id("meow-root")
                 .flex()
                 .flex_row()
                 .size_full()
                 .bg(theme.bg0)
-                .text_color(theme.text_primary);
+                .text_color(theme.text_primary)
+                .on_key_down(move |ev: &gpui::KeyDownEvent, window, cx| {
+                    let ks = &ev.keystroke;
+                    if (ks.modifiers.platform || ks.modifiers.control)
+                        && ks.key.eq_ignore_ascii_case("f")
+                    {
+                        search_focus_for_keys.focus(window, cx);
+                        return;
+                    }
+                    if ks.key == "escape" {
+                        state_for_keys.update(cx, |app, cx| {
+                            if app.new_asset_open {
+                                app.new_asset_open = false;
+                                cx.notify();
+                            } else if app.project_overlay.is_some() {
+                                app.close_overlay(cx);
+                            } else if !app.search.is_empty() {
+                                app.search.clear();
+                                cx.notify();
+                            } else if app.selected.is_some() {
+                                app.clear_selection(cx);
+                            }
+                        });
+                        return;
+                    }
+                    // Arrow navigation in the browser when no input is active.
+                    if !search_focus_for_keys.is_focused(window) {
+                        let delta = match ks.key.as_str() {
+                            "down" | "right" => Some(1isize),
+                            "up" | "left" => Some(-1isize),
+                            _ => None,
+                        };
+                        if let Some(d) = delta {
+                            state_for_keys.update(cx, |app, cx| {
+                                if !app.new_asset_open
+                                    && app.project_overlay.is_none()
+                                    && app.editing.is_none()
+                                    && app.tag_input.is_none()
+                                    && app.cat_draft.is_none()
+                                {
+                                    app.step_selection(d, cx);
+                                }
+                            });
+                        }
+                    }
+                });
 
             // Sidebar (220px or 48px icons).
             root = root.child(views::render_sidebar(app, collapsed_sidebar, window, cx));

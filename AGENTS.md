@@ -1,21 +1,31 @@
-# Agent 约束（必读）
+# Agent 协作约定（AGENTS.md）
 
-## 状态：WIP（2026-12-17）
+> 适用于 **Meow（Media Workspace）** 开源仓库。License：**Apache-2.0**。
 
-本仓库根目录即 Media Workspace Rust Monorepo 第一轮工程骨架，当前处于 **WIP 状态**。
+## 项目定位
 
-## 硬性约束：禁止云端克隆 / 上传
+Meow 是一个**围绕项目文件夹工作**的本地优先（Desktop-first）数字资产管理工具（DAM），采用 Rust + GPUI 构建。
 
-**本目录下的全部文档与代码内容，不允许克隆、上传、推送到任何云端。** 仅保留本地。
+- 原始文件与管理元数据分离，默认不修改用户原始素材
+- 文件内容（Blob）、资产记录（Asset）与历史版本（Version）独立管理
+- `apps/desktop` / `poc/gpui-window` 为桌面核心工作台，`apps/server` 为远程基础设施
 
-- ❌ 禁止 `git push`（本仓库 origin 指向 GitHub，绝对不要推送）
-- ❌ 禁止上传到任何远程服务、镜像、备份站点
-- ❌ 禁止将内容复制到仓库之外的云端位置
-- ✅ 只允许本地开发与本地 commit（commit 由用户决定）
-- 后续由**用户明确确认后**才允许上传，且需用户逐次指示
+## 架构与代码规范
 
-## 其他约定
+1. **依赖方向**：`mw-domain` 不依赖数据库 / UI / HTTP；GPUI 界面层通过 `DesktopAdapter` 调用 `mw-core`，禁止在视图代码中直接散落数据库或存储细节。
+2. **错误处理**：统一使用 `mw-common::Error`（UI 层经 `AdapterError` 透传），禁止静默吞掉错误或用假空态掩盖失败。
+3. **UI 设计规范（Monochrome Editorial / Swiss Utility UI）**：
+   - 严格单色中性灰阶（禁止彩色品牌主色、渐变与重阴影），色彩全部来自 `Theme` 令牌。
+   - 字体、间距、圆角与控件尺寸统一引用 `tokens.rs`；数字/哈希/路径使用等宽字体与 `tabular-nums`。
+   - 图标统一使用 `poc/gpui-window/assets/icons/*.svg`（Lucide 线性图标），禁止使用 Emoji 或裸 Unicode 字符。
+4. **数据库迁移**：涉及 schema 变更时新增 `sql/sqlite/migrations/NNNN_描述.sql`，不修改已合并的历史 migration。
 
-- 不做业务功能扩张（当前只允许第一轮骨架范围内的迭代）
-- 错误处理统一走 `mw-common::Error`
-- 依赖方向：domain 不依赖数据库 / UI / HTTP
+## 提交与验证
+
+- 每次代码提交前需保证本地检查通过：
+  - `cargo fmt --check`
+  - `cargo clippy --workspace -- -D warnings`
+  - `cargo test --workspace`
+  - `cargo test --manifest-path poc/gpui-window/Cargo.toml`
+- 提交信息建议使用 `type: summary` 风格（如 `feat: ...`、`fix: ...`、`docs: ...`）。
+- 推送或发布前请确认不包含本地运行数据（`poc-data/`、`data/`、`*.db`）与敏感环境变量（`.env`）。

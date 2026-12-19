@@ -29,4 +29,4 @@ cargo test --workspace
 
 ## License
 
- contributions 将以 MIT 协议发布（见 LICENSE）。
+ contributions 将以 Apache-2.0 协议发布（见 LICENSE）。

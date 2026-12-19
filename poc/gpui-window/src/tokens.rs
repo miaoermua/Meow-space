@@ -68,9 +68,16 @@ pub const TITLE_WEIGHT: FontWeight = FontWeight::SEMIBOLD;
 pub const BODY_SIZE: f32 = 14.0;
 pub const BODY_LINE: f32 = 21.0;
 
-pub const BODY_STRONG_SIZE: f32 = 14.0;
-pub const BODY_STRONG_LINE: f32 = 21.0;
+/// Grid card name: 13px Medium.
+pub const BODY_STRONG_SIZE: f32 = 13.0;
+pub const BODY_STRONG_LINE: f32 = 18.0;
 pub const BODY_STRONG_WEIGHT: FontWeight = FontWeight::MEDIUM;
+
+/// Grid card auxiliary text: 11px Secondary.
+pub const CARD_META_SIZE: f32 = 11.0;
+pub const CARD_META_LINE: f32 = 16.0;
+/// File-type icon in the grid preview.
+pub const CARD_ICON_SIZE: f32 = 30.0;
 
 pub const CAPTION_SIZE: f32 = 12.0;
 pub const CAPTION_LINE: f32 = 18.0;
@@ -84,6 +91,8 @@ pub const SPACE_1: f32 = 4.0;
 pub const SPACE_2: f32 = 8.0;
 pub const SPACE_3: f32 = 12.0;
 pub const SPACE_4: f32 = 16.0;
+/// Section gap in the Inspector (20px).
+pub const SPACE_5: f32 = 20.0;
 
 // ---- Radii: parent 12 → child 8 → control 6 ----
 
@@ -99,9 +108,21 @@ pub const SIDEBAR_ICON_WIDTH: f32 = 48.0;
 pub const TOPBAR_HEIGHT: f32 = 44.0;
 pub const INSPECTOR_WIDTH: f32 = 320.0;
 pub const LIST_ROW_HEIGHT: f32 = 44.0;
-pub const CONTROL_HEIGHT: f32 = 28.0;
-pub const BUTTON_PADDING_X: f32 = 12.0;
-pub const GRID_GAP: f32 = 8.0;
+/// Default control height (button / icon button / input frame).
+pub const CONTROL_HEIGHT: f32 = 30.0;
+/// Compact control height.
+pub const CONTROL_HEIGHT_COMPACT: f32 = 26.0;
+/// Input frame height.
+pub const INPUT_HEIGHT: f32 = 32.0;
+pub const BUTTON_PADDING_X: f32 = 10.0;
+/// Gap between an icon and its label inside a button.
+pub const BUTTON_ICON_GAP: f32 = 6.0;
+/// Icon size inside a button.
+pub const ICON_SIZE_BUTTON: f32 = 14.0;
+/// Icon size inside an icon button.
+pub const ICON_SIZE_ICON_BUTTON: f32 = 16.0;
+/// Grid gap (cards).
+pub const GRID_GAP: f32 = 12.0;
 pub const INSPECTOR_EDGE_WIDTH: f32 = 8.0;
 pub const SELECTED_BAR_WIDTH: f32 = 2.0;
 
@@ -110,6 +131,8 @@ pub const GRID_STOPS: [f32; 4] = [96.0, 128.0, 160.0, 224.0];
 
 /// Icon size for Lucide glyphs.
 pub const ICON_SIZE: f32 = 18.0;
+/// Icon size inside the segmented view switch.
+pub const ICON_SIZE_SEGMENTED: f32 = 16.0;
 /// Large icon used by the empty state.
 pub const ICON_SIZE_LARGE: f32 = 48.0;
 /// Small status dot (sync state).
@@ -139,9 +162,14 @@ mod tests {
         assert_eq!(TOPBAR_HEIGHT, 44.0);
         assert_eq!(INSPECTOR_WIDTH, 320.0);
         assert_eq!(LIST_ROW_HEIGHT, 44.0);
-        assert_eq!(CONTROL_HEIGHT, 28.0);
-        assert_eq!(BUTTON_PADDING_X, 12.0);
-        assert_eq!(GRID_GAP, 8.0);
+        assert_eq!(CONTROL_HEIGHT, 30.0);
+        assert_eq!(CONTROL_HEIGHT_COMPACT, 26.0);
+        assert_eq!(INPUT_HEIGHT, 32.0);
+        assert_eq!(BUTTON_PADDING_X, 10.0);
+        assert_eq!(BUTTON_ICON_GAP, 6.0);
+        assert_eq!(ICON_SIZE_BUTTON, 14.0);
+        assert_eq!(ICON_SIZE_ICON_BUTTON, 16.0);
+        assert_eq!(GRID_GAP, 12.0);
     }
 
     #[test]

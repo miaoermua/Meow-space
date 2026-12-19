@@ -3,7 +3,7 @@
 
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, ClickEvent, Context, ElementId, FocusHandle, InteractiveElement, IntoElement,
+    AnyElement, ClickEvent, Context, ElementId, FocusHandle, InteractiveElement, IntoElement,
     ParentElement, StatefulInteractiveElement, Styled, Window, div, img, px, relative,
 };
 
@@ -46,17 +46,53 @@ pub fn render_sidebar(
     if !collapsed {
         root = root.child(
             div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .h(px(t::TOPBAR_HEIGHT))
                 .px(px(t::SPACE_4))
-                .pt(px(t::SPACE_3))
-                .pb(px(t::SPACE_2))
-                .text_color(theme.text_primary)
-                .text_size(px(t::DISPLAY_SIZE))
-                .line_height(relative(t::DISPLAY_LINE / t::DISPLAY_SIZE))
-                .font_weight(t::DISPLAY_WEIGHT)
-                .child("Meow"),
+                .border_b_1()
+                .border_color(theme.border)
+                .child(
+                    div()
+                        .text_color(theme.text_primary)
+                        .text_size(px(16.0))
+                        .line_height(relative(1.25))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .child("Meow"),
+                )
+                .child(
+                    div()
+                        .px(px(5.0))
+                        .py(px(1.0))
+                        .rounded(px(t::RADIUS_THUMBNAIL))
+                        .bg(theme.bg1)
+                        .border_1()
+                        .border_color(theme.border)
+                        .font_family(t::FONT_MONO)
+                        .font_features(t::tabular_nums())
+                        .text_color(theme.text_tertiary)
+                        .text_size(px(10.0))
+                        .child(format!("{} ASSETS", app.assets.len())),
+                ),
         );
     } else {
-        root = root.child(div().h(px(t::SPACE_3)));
+        root = root.child(
+            div()
+                .flex()
+                .items_center()
+                .justify_center()
+                .h(px(t::TOPBAR_HEIGHT))
+                .border_b_1()
+                .border_color(theme.border)
+                .child(
+                    div()
+                        .text_color(theme.text_primary)
+                        .text_size(px(13.0))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .child("M"),
+                ),
+        );
     }
 
     // Group: 工作空间. Favorites / 组织 / 位置 entries are hidden: those
@@ -111,6 +147,7 @@ pub fn render_sidebar(
             .id("sb-project-header")
             .flex()
             .items_center()
+            .justify_between()
             .px(px(t::SPACE_4))
             .pt(px(t::SPACE_3))
             .pb(px(t::SPACE_1))
@@ -271,24 +308,24 @@ fn sidebar_row(
     } else {
         theme.text_secondary
     };
-    let width = if collapsed {
-        t::SIDEBAR_ICON_WIDTH
-    } else {
-        t::SIDEBAR_WIDTH
-    };
     let id: ElementId = ElementId::Name(format!("sb-{}", item.label()).into());
 
     let mut row = div()
         .id(id)
         .flex()
         .items_center()
-        .h(px(32.0))
-        .w(px(width))
+        .h(px(30.0))
+        .mx(px(if collapsed { t::SPACE_1 } else { t::SPACE_2 }))
         .rounded(px(t::RADIUS_CONTROL))
         .text_color(fg)
-        .text_size(px(t::BODY_SIZE))
-        .when(selected, |el| el.bg(theme.bg1))
-        .when(!selected, |el| el.hover(move |s| s.bg(theme.bg1)))
+        .text_size(px(t::BODY_STRONG_SIZE))
+        .when(selected, |el| {
+            el.bg(theme.bg1)
+                .border_1()
+                .border_color(theme.border)
+                .font_weight(gpui::FontWeight::MEDIUM)
+        })
+        .when(!selected, |el| el.hover(move |s| s.bg(theme.hover).text_color(theme.text_primary)))
         .cursor_pointer()
         .on_click(
             cx.listener(move |app: &mut AppState, _ev: &ClickEvent, _win, cx| {
@@ -299,28 +336,29 @@ fn sidebar_row(
     row = if collapsed {
         row.justify_center()
             .tooltip(widgets::tooltip_builder(item.label(), *theme))
+            .child(icons::icon_sm(item.icon(), fg))
     } else {
         row.child(
             div()
                 .flex()
                 .items_center()
                 .gap_2()
-                .px(px(t::SPACE_3))
+                .px(px(t::SPACE_2))
                 .child(icons::icon_sm(item.icon(), fg))
                 .child(div().child(item.label())),
         )
     };
 
-    // The 2px accent bar for the selected entry (spec §5).
-    if selected {
+    // High-contrast 2px Swiss bar for the selected entry.
+    if selected && !collapsed {
         row = row.child(
             div()
                 .absolute()
                 .left_0()
-                .top_0()
-                .bottom_0()
+                .top(px(5.0))
+                .bottom(px(5.0))
                 .w(px(t::SELECTED_BAR_WIDTH))
-                .bg(theme.accent),
+                .bg(theme.inverted_bg),
         );
     }
     row.relative().into_any_element()
@@ -350,14 +388,19 @@ fn project_sidebar_row(
         .flex()
         .items_center()
         .gap_2()
-        .h(px(32.0))
-        .px(px(t::SPACE_3))
-        .ml(px(t::SPACE_2))
+        .h(px(30.0))
+        .px(px(t::SPACE_2))
+        .mx(px(t::SPACE_2))
         .rounded(px(t::RADIUS_CONTROL))
         .text_color(fg)
-        .text_size(px(t::BODY_SIZE))
-        .when(selected, |el| el.bg(theme.bg1))
-        .when(!selected, |el| el.hover(move |s| s.bg(theme.bg1)))
+        .text_size(px(t::BODY_STRONG_SIZE))
+        .when(selected, |el| {
+            el.bg(theme.bg1)
+                .border_1()
+                .border_color(theme.border)
+                .font_weight(gpui::FontWeight::MEDIUM)
+        })
+        .when(!selected, |el| el.hover(move |s| s.bg(theme.hover).text_color(theme.text_primary)))
         .cursor_pointer()
         .on_click(
             cx.listener(move |app: &mut AppState, _ev: &ClickEvent, _win, cx| {
@@ -381,11 +424,15 @@ pub fn render_topbar(
 ) -> AnyElement {
     let theme = app.theme(cx);
     let searching = !app.search.is_empty();
+    let in_browser = matches!(
+        app.sidebar,
+        SidebarItem::AllAssets | SidebarItem::Recent
+    );
 
     let mut bar = div()
         .flex()
         .items_center()
-        .gap_2()
+        .gap(px(t::SPACE_2))
         .h(px(t::TOPBAR_HEIGHT))
         .flex_shrink_0()
         .px(px(t::SPACE_3))
@@ -393,29 +440,25 @@ pub fn render_topbar(
         .border_color(theme.border)
         .bg(theme.bg0);
 
-    // Search — 28px, 8px x-padding, ⌘ hint in placeholder.
-    bar = bar.child(
-        div()
-            .flex()
-            .items_center()
-            .gap_2()
-            .child(icons::icon_sm("search", theme.text_tertiary))
-            .child(search_input(app, search_focus, &theme, window, cx)),
-    );
-    // Honest indicator: local name filter only.
-    bar = bar.child(
-        div()
-            .text_color(theme.text_tertiary)
-            .text_size(px(t::CAPTION_SIZE))
-            .child(if searching {
-                "（按名称过滤，本地）"
-            } else {
-                ""
-            }),
-    );
+    // Left: search input + active filter chips.
+    bar = bar.child(search_input(app, search_focus, &theme, window, cx));
 
-    // Tag browse filter chip (phase 4): shown when a tag filter is active,
-    // clicking it clears the filter and returns to all assets.
+    if searching {
+        bar = bar.child(
+            div()
+                .px(px(6.0))
+                .py(px(2.0))
+                .rounded(px(t::RADIUS_THUMBNAIL))
+                .bg(theme.bg1)
+                .border_1()
+                .border_color(theme.border)
+                .font_family(t::FONT_MONO)
+                .text_color(theme.text_tertiary)
+                .text_size(px(10.0))
+                .child("LOCAL"),
+        );
+    }
+
     if app.tag_filter.is_some() {
         bar = bar.child(
             div()
@@ -423,83 +466,206 @@ pub fn render_topbar(
                 .flex()
                 .items_center()
                 .gap(px(4.0))
+                .h(px(24.0))
                 .px(px(t::SPACE_2))
-                .py(px(2.0))
                 .rounded(px(t::RADIUS_CONTROL))
-                .bg(theme.bg_inset)
-                .text_sm()
-                .text_color(theme.text_secondary)
+                .bg(theme.inverted_bg)
+                .text_size(px(t::CAPTION_SIZE))
+                .text_color(theme.inverted_fg)
                 .cursor_pointer()
-                .hover(|s| s.bg(theme.bg1))
+                .hover(|s| s.opacity(0.86))
                 .on_click(cx.listener(|app: &mut AppState, _ev, _win, cx| {
                     app.clear_tag_filter(cx);
                 }))
                 .child("标签筛选")
-                .child(icons::icon_sm("x", theme.text_tertiary)),
+                .child(icons::icon("x", theme.inverted_fg, 12.0)),
+        );
+    }
+
+    if let Some((_cid, cat_name, _ids)) = &app.category_filter {
+        let label = format!("分类: {}", cat_name);
+        bar = bar.child(
+            div()
+                .id("category-filter-chip")
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .h(px(24.0))
+                .px(px(t::SPACE_2))
+                .rounded(px(t::RADIUS_CONTROL))
+                .bg(theme.inverted_bg)
+                .text_size(px(t::CAPTION_SIZE))
+                .text_color(theme.inverted_fg)
+                .cursor_pointer()
+                .hover(|s| s.opacity(0.86))
+                .on_click(cx.listener(|app: &mut AppState, _ev, _win, cx| {
+                    app.clear_category_filter(cx);
+                }))
+                .child(label)
+                .child(icons::icon("x", theme.inverted_fg, 12.0)),
         );
     }
 
     bar = bar.child(div().flex_grow(1.0));
 
-    // View switch: grid + list icon buttons.
+    // Right utility cluster: sort + density (grid) + view switch + primary CTA + status.
+    if in_browser {
+        bar = bar.child(
+            widgets::button("sort-order", app.sort.label(), &theme, false, true).on_click(
+                cx.listener(|app: &mut AppState, _ev, _win, cx| {
+                    app.cycle_sort(cx);
+                }),
+            ),
+        );
+
+        if app.view_mode == ViewMode::Grid {
+            let density = settings::settings(cx).grid_density;
+            let mut density_group = div()
+                .flex()
+                .items_center()
+                .h(px(t::CONTROL_HEIGHT))
+                .rounded(px(t::RADIUS_CONTROL))
+                .border_1()
+                .border_color(theme.border_control)
+                .bg(theme.bg1)
+                .overflow_hidden();
+            for (i, label) in ["S", "M", "L", "XL"].iter().enumerate() {
+                let active = i == density;
+                let mut pill = div()
+                    .id(ElementId::Name(format!("tb-density-{i}").into()))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .h_full()
+                    .px(px(7.0))
+                    .font_family(t::FONT_MONO)
+                    .text_size(px(11.0))
+                    .cursor_pointer()
+                    .when(i > 0, |el| el.border_l_1().border_color(theme.border))
+                    .when(active, |el| {
+                        el.bg(theme.inverted_bg)
+                            .text_color(theme.inverted_fg)
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                    })
+                    .when(!active, |el| {
+                        el.text_color(theme.text_secondary)
+                            .hover(move |s| s.bg(theme.hover).text_color(theme.text_primary))
+                    })
+                    .on_click(cx.listener(move |_app: &mut AppState, _ev, _win, cx| {
+                        settings::update(cx, |st| st.set_grid_density(i));
+                        cx.notify();
+                    }))
+                    .child(*label);
+                if active {
+                    pill = pill.tooltip(widgets::tooltip_builder("网格密度", theme));
+                }
+                density_group = density_group.child(pill);
+            }
+            bar = bar.child(density_group);
+        }
+    }
+
+    // View switch: grid + list, grouped as a single segmented control with
+    // high-contrast inverted active segment.
+    let grid_active = app.view_mode == ViewMode::Grid;
+    let list_active = app.view_mode == ViewMode::List;
+    let segmented = div()
+        .flex()
+        .items_center()
+        .h(px(t::CONTROL_HEIGHT))
+        .rounded(px(t::RADIUS_CONTROL))
+        .border_1()
+        .border_color(theme.border_control)
+        .overflow_hidden()
+        .child(
+            div()
+                .id("view-grid")
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(t::CONTROL_HEIGHT - 2.0))
+                .bg(if grid_active {
+                    theme.inverted_bg
+                } else {
+                    theme.bg1
+                })
+                .cursor_pointer()
+                .when(!grid_active, |el| el.hover(move |s| s.bg(theme.hover)))
+                .tooltip(widgets::tooltip_builder("网格视图", theme))
+                .on_click(cx.listener(|app: &mut AppState, _ev, _win, cx| {
+                    if app.view_mode != ViewMode::Grid {
+                        app.toggle_view(cx);
+                    }
+                }))
+                .child(icons::icon(
+                    "grid-2x2",
+                    if grid_active {
+                        theme.inverted_fg
+                    } else {
+                        theme.text_secondary
+                    },
+                    t::ICON_SIZE_SEGMENTED,
+                )),
+        )
+        .child(
+            div()
+                .id("view-list")
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(t::CONTROL_HEIGHT - 2.0))
+                .border_l_1()
+                .border_color(theme.border_control)
+                .bg(if list_active {
+                    theme.inverted_bg
+                } else {
+                    theme.bg1
+                })
+                .cursor_pointer()
+                .when(!list_active, |el| el.hover(move |s| s.bg(theme.hover)))
+                .tooltip(widgets::tooltip_builder("列表视图", theme))
+                .on_click(cx.listener(|app: &mut AppState, _ev, _win, cx| {
+                    if app.view_mode != ViewMode::List {
+                        app.toggle_view(cx);
+                    }
+                }))
+                .child(icons::icon(
+                    "list",
+                    if list_active {
+                        theme.inverted_fg
+                    } else {
+                        theme.text_secondary
+                    },
+                    t::ICON_SIZE_SEGMENTED,
+                )),
+        );
+    bar = bar.child(segmented);
+
+    // Primary CTA: inverted black-on-white / white-on-black button.
     bar = bar.child(
-        widgets::icon_button(
-            "view-grid",
-            "layout-grid",
+        widgets::button_with(
+            "new-asset",
+            "新建资产",
+            Some("plus"),
             &theme,
+            widgets::ButtonStyle::Primary,
             true,
-            app.view_mode == ViewMode::Grid,
-            Some("网格视图"),
         )
         .on_click(cx.listener(|app: &mut AppState, _ev, _win, cx| {
-            if app.view_mode != ViewMode::Grid {
-                app.toggle_view(cx);
-            }
-        })),
-    );
-    bar = bar.child(
-        widgets::icon_button(
-            "view-list",
-            "list",
-            &theme,
-            true,
-            app.view_mode == ViewMode::List,
-            Some("列表视图"),
-        )
-        .on_click(cx.listener(|app: &mut AppState, _ev, _win, cx| {
-            if app.view_mode != ViewMode::List {
-                app.toggle_view(cx);
-            }
+            app.new_asset_open = true;
+            app.new_asset_name.clear();
+            app.new_asset_file = None;
+            cx.notify();
         })),
     );
 
-    // Sort cycle button.
-    // The original POC's "new asset" entry (name + one file) — preserved.
-    bar = bar.child(
-        widgets::button("new-asset", "新建资产", &theme, false, true).on_click(cx.listener(
-            |app: &mut AppState, _ev, _win, cx| {
-                app.new_asset_open = true;
-                app.new_asset_name.clear();
-                app.new_asset_file = None;
-                cx.notify();
-            },
-        )),
-    );
-
-    let sort_label: &'static str = app.sort.label();
-    bar = bar.child(
-        widgets::button("sort", sort_label, &theme, false, true)
-            .on_click(cx.listener(|app: &mut AppState, _ev, _win, cx| app.cycle_sort(cx))),
-    );
-
-    bar = bar.child(div().flex_grow(1.0));
-
-    // Sync status: gray 4px dot + "未配置" — the real state.
+    // Sync status: subtle 4px dot + mono label.
     bar = bar.child(
         div()
             .flex()
             .items_center()
-            .gap_2()
+            .gap(px(5.0))
+            .pl(px(t::SPACE_1))
             .child(
                 div()
                     .size(px(t::STATUS_DOT_SIZE))
@@ -508,21 +674,12 @@ pub fn render_topbar(
             )
             .child(
                 div()
+                    .font_family(t::FONT_MONO)
                     .text_color(theme.text_tertiary)
-                    .text_size(px(t::CAPTION_SIZE))
+                    .text_size(px(t::MICRO_SIZE))
                     .child("未配置"),
             ),
     );
-
-    // Tasks entry: visible but disabled with an honest tooltip.
-    bar = bar.child(widgets::icon_button(
-        "tasks",
-        "list-tree",
-        &theme,
-        false,
-        false,
-        Some("任务功能待开放"),
-    ));
 
     bar.into_any_element()
 }
@@ -531,16 +688,38 @@ fn search_input(
     app: &mut AppState,
     focus: &FocusHandle,
     theme: &Theme,
-    _window: &mut Window,
+    window: &mut Window,
     cx: &mut Context<AppState>,
 ) -> AnyElement {
     let value = app.search.clone();
-    let focused = focus.is_focused(_window);
-    let el = widgets::input_frame("search", "搜索素材 ⌘F", &value, focused, theme, px(200.0))
-        .track_focus(&focus)
-        .on_click(cx.listener(|_app: &mut AppState, _ev, window, _cx| {
-            // Clicking focuses the field for typing.
-            let _ = window;
+    let focused = focus.is_focused(window);
+    let focus_for_click = focus.clone();
+    let border = if focused {
+        theme.border_control_focus
+    } else {
+        theme.border_control
+    };
+    let theme_copy = *theme;
+
+    let mut el = div()
+        .id("search")
+        .flex()
+        .items_center()
+        .gap(px(6.0))
+        .px(px(t::SPACE_2))
+        .w(px(240.0))
+        .h(px(t::CONTROL_HEIGHT))
+        .rounded(px(t::RADIUS_CONTROL))
+        .bg(theme.bg1)
+        .border_1()
+        .border_color(border)
+        .when(focused, |el| el.border_2().border_color(theme.border_control_focus))
+        .hover(move |s| s.border_color(theme_copy.border_control_hover))
+        .cursor_text()
+        .track_focus(focus)
+        .on_click(cx.listener(move |_app: &mut AppState, _ev, window, cx| {
+            focus_for_click.focus(window, cx);
+            cx.notify();
         }))
         .on_key_down(
             cx.listener(|app: &mut AppState, ev: &gpui::KeyDownEvent, _win, cx| {
@@ -555,7 +734,51 @@ fn search_input(
                     }
                 }
             }),
+        )
+        .child(icons::icon_sm("search", theme.text_tertiary));
+
+    if value.is_empty() {
+        el = el.child(
+            div()
+                .flex_grow(1.0)
+                .min_w_0()
+                .truncate()
+                .text_color(theme.text_tertiary)
+                .text_size(px(t::CAPTION_SIZE))
+                .child("搜索素材…"),
         );
+        if !focused {
+            el = el.child(widgets::kbd_badge("⌘F", theme));
+        }
+    } else {
+        el = el
+            .child(
+                div()
+                    .flex_grow(1.0)
+                    .min_w_0()
+                    .truncate()
+                    .text_color(theme.text_primary)
+                    .text_size(px(t::CAPTION_SIZE))
+                    .child(value),
+            )
+            .child(
+                div()
+                    .id("search-clear")
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(px(18.0))
+                    .rounded(px(t::RADIUS_THUMBNAIL))
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(theme_copy.hover))
+                    .on_click(cx.listener(|app: &mut AppState, _ev, _win, cx| {
+                        app.search.clear();
+                        cx.notify();
+                    }))
+                    .child(icons::icon("x", theme.text_secondary, 12.0)),
+            );
+    }
+
     el.into_any_element()
 }
 
@@ -590,7 +813,7 @@ pub fn render_main(
 /// not per render; rename/delete management is NOT here (later phase).
 fn render_tags_page(
     app: &mut AppState,
-    _window: &mut Window,
+    window: &mut Window,
     cx: &mut Context<AppState>,
 ) -> AnyElement {
     let theme = app.theme(cx);
@@ -604,24 +827,62 @@ fn render_tags_page(
                 .flex()
                 .items_center()
                 .justify_between()
+                .pb(px(t::SPACE_3))
                 .mb(px(t::SPACE_3))
-                .child(
-                    div().text_lg().text_color(theme.text_primary).child("标签"),
-                )
+                .border_b_1()
+                .border_color(theme.border)
                 .child(
                     div()
-                        .text_sm()
-                        .text_color(theme.text_tertiary)
-                        .child(format!("共 {} 个", app.all_tags.len())),
+                        .flex()
+                        .items_center()
+                        .gap(px(t::SPACE_2))
+                        .child(
+                            div()
+                                .text_size(px(t::TITLE_SIZE))
+                                .font_weight(t::TITLE_WEIGHT)
+                                .text_color(theme.text_primary)
+                                .child("标签"),
+                        )
+                        .child(
+                            div()
+                                .px(px(6.0))
+                                .py(px(1.0))
+                                .rounded(px(t::RADIUS_THUMBNAIL))
+                                .bg(theme.bg1)
+                                .border_1()
+                                .border_color(theme.border)
+                                .font_family(t::FONT_MONO)
+                                .font_features(t::tabular_nums())
+                                .text_size(px(t::MICRO_SIZE))
+                                .text_color(theme.text_tertiary)
+                                .child(format!("{}", app.all_tags.len())),
+                        ),
+                )
+                .child(
+                    widgets::button_compact("tags-page-create", "+ 新建标签", &theme, false, true)
+                        .on_click(cx.listener(|app: &mut AppState, _ev, _win, cx| {
+                            app.tag_draft = Some(crate::app_state::TagDraft::Create {
+                                text: String::new(),
+                            });
+                            cx.notify();
+                        })),
                 ),
         );
+
+    if let Some(crate::app_state::TagDraft::Create { text }) = app.tag_draft.clone() {
+        col = col.child(
+            div()
+                .mb(px(t::SPACE_3))
+                .child(render_tag_page_input(&text, "输入新标签名称，Enter 确认…", window, cx)),
+        );
+    }
 
     if app.all_tags.is_empty() {
         col = col.child(
             div()
                 .text_sm()
                 .text_color(theme.text_secondary)
-                .child("暂无标签。选中资产后在右侧 Inspector 里创建第一个标签。"),
+                .child("暂无标签。点击右上角「+ 新建标签」或选中资产后在右侧 Inspector 里创建。"),
         );
         return col.into_any_element();
     }
@@ -642,46 +903,254 @@ fn render_tags_page(
         .id("tags-page-list")
         .flex()
         .flex_col()
-        .gap(px(t::SPACE_1))
+        .flex_grow(1.0)
+        .min_h_0()
         .overflow_y_scroll();
     for tag in app.all_tags.clone() {
-        let count = count_of(&tag.id);
-        let row = div()
-            .id(ElementId::Name(format!("tags-page-{}", tag.id).into()))
+        let tid = tag.id;
+        let count = count_of(&tid);
+        let mut row = div()
+            .id(ElementId::Name(format!("tags-page-{}", tid).into()))
             .flex()
             .items_center()
             .justify_between()
+            .h(px(40.0))
             .px(px(t::SPACE_3))
-            .py(px(t::SPACE_2))
-            .rounded(px(t::RADIUS_CONTROL))
-            .cursor_pointer()
-            .hover(|s| s.bg(theme.bg1))
-            .on_click(cx.listener(move |app: &mut AppState, _ev, _win, cx| {
-                app.filter_by_tag(tag.id, cx);
-            }))
-            .child(
-                div().flex().items_center().gap(px(t::SPACE_2))
-                    .child(icons::icon_sm("tags", theme.text_secondary))
+            .border_b_1()
+            .border_color(theme.border)
+            .hover(move |s| s.bg(theme.hover));
+
+        match app.tag_draft.clone() {
+            Some(crate::app_state::TagDraft::Rename { id, ref text }) if id == tid => {
+                row = row
+                    .child(render_tag_page_input(text, "新名称…", window, cx))
                     .child(
-                        div().text_sm().text_color(theme.text_primary).child(tag.name.clone()),
-                    ),
-            )
-            .child(
-                div().text_sm().text_color(theme.text_tertiary).child(format!("{} 个资产", count)),
-            );
+                        div()
+                            .id(ElementId::Name(format!("tag-ren-cancel-{}", tid).into()))
+                            .cursor_pointer()
+                            .text_size(px(t::CAPTION_SIZE))
+                            .text_color(theme.text_tertiary)
+                            .hover(move |s| s.text_color(theme.text_primary))
+                            .on_click(cx.listener(|app: &mut AppState, _ev, _win, cx| {
+                                app.tag_draft = None;
+                                cx.notify();
+                            }))
+                            .child("取消"),
+                    );
+            }
+            Some(crate::app_state::TagDraft::DeleteConfirm { id }) if id == tid => {
+                row = row
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(t::SPACE_2))
+                            .child(icons::icon_sm("tags", theme.text_secondary))
+                            .child(
+                                div()
+                                    .text_size(px(t::BODY_SIZE))
+                                    .text_color(theme.text_primary)
+                                    .child(tag.name.clone()),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(t::SPACE_2))
+                            .child(
+                                div()
+                                    .text_size(px(t::CAPTION_SIZE))
+                                    .text_color(theme.text_secondary)
+                                    .child("确认删除？（仅移除标签与资产关联）"),
+                            )
+                            .child(
+                                widgets::button_compact(
+                                    "tag-del-confirm",
+                                    "删除",
+                                    &theme,
+                                    true,
+                                    true,
+                                )
+                                .on_click(cx.listener(move |app: &mut AppState, _ev, _win, cx| {
+                                    app.delete_tag_confirmed(tid, cx);
+                                })),
+                            )
+                            .child(
+                                widgets::button_compact(
+                                    "tag-del-cancel",
+                                    "取消",
+                                    &theme,
+                                    false,
+                                    true,
+                                )
+                                .on_click(cx.listener(|app: &mut AppState, _ev, _win, cx| {
+                                    app.tag_draft = None;
+                                    cx.notify();
+                                })),
+                            ),
+                    );
+            }
+            _ => {
+                let tag_name_for_rename = tag.name.clone();
+                row = row
+                    .child(
+                        div()
+                            .id(ElementId::Name(format!("tag-browse-{}", tid).into()))
+                            .flex()
+                            .items_center()
+                            .gap(px(t::SPACE_2))
+                            .flex_grow(1.0)
+                            .min_w_0()
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |app: &mut AppState, _ev, _win, cx| {
+                                app.filter_by_tag(tid, cx);
+                            }))
+                            .child(icons::icon_sm("tags", theme.text_secondary))
+                            .child(
+                                div()
+                                    .text_size(px(t::BODY_SIZE))
+                                    .text_color(theme.text_primary)
+                                    .truncate()
+                                    .child(tag.name.clone()),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(t::SPACE_3))
+                            .child(
+                                div()
+                                    .font_family(t::FONT_MONO)
+                                    .font_features(t::tabular_nums())
+                                    .text_size(px(t::MICRO_SIZE))
+                                    .text_color(theme.text_tertiary)
+                                    .child(format!("{} 个资产", count)),
+                            )
+                            .child(
+                                div()
+                                    .id(ElementId::Name(format!("tag-rename-{}", tid).into()))
+                                    .cursor_pointer()
+                                    .text_size(px(t::CAPTION_SIZE))
+                                    .text_color(theme.text_secondary)
+                                    .hover(move |s| s.text_color(theme.text_primary))
+                                    .on_click(cx.listener(
+                                        move |app: &mut AppState, _ev, _win, cx| {
+                                            app.tag_draft =
+                                                Some(crate::app_state::TagDraft::Rename {
+                                                    id: tid,
+                                                    text: tag_name_for_rename.clone(),
+                                                });
+                                            cx.notify();
+                                        },
+                                    ))
+                                    .child("重命名"),
+                            )
+                            .child(
+                                div()
+                                    .id(ElementId::Name(format!("tag-delete-{}", tid).into()))
+                                    .cursor_pointer()
+                                    .text_size(px(t::CAPTION_SIZE))
+                                    .text_color(theme.text_tertiary)
+                                    .hover(move |s| s.text_color(theme.text_primary))
+                                    .on_click(cx.listener(
+                                        move |app: &mut AppState, _ev, _win, cx| {
+                                            app.tag_draft =
+                                                Some(crate::app_state::TagDraft::DeleteConfirm {
+                                                    id: tid,
+                                                });
+                                            cx.notify();
+                                        },
+                                    ))
+                                    .child("删除"),
+                            ),
+                    );
+            }
+        }
         list = list.child(row);
     }
     col = col.child(list);
 
-    // Footer hint: how to get back / that management is not here yet.
-    col = col.child(widgets::spacer(t::SPACE_3));
     col = col.child(
         div()
-            .text_sm()
+            .pt(px(t::SPACE_3))
+            .font_family(t::FONT_MONO)
+            .text_size(px(t::MICRO_SIZE))
             .text_color(theme.text_tertiary)
-            .child("点击标签浏览对应资产；重命名/删除管理在后续阶段提供。"),
+            .child("点击标签名称浏览对应资产 · 支持就地重命名与删除"),
     );
     col.into_any_element()
+}
+
+fn render_tag_page_input(
+    text: &str,
+    placeholder: &str,
+    window: &mut Window,
+    cx: &mut Context<AppState>,
+) -> AnyElement {
+    let theme = cx.read_entity(&cx.entity(), |app, cx| app.theme(cx));
+    let focus = tag_page_focus_handle(cx);
+    if !focus.is_focused(window) {
+        focus.focus(window, cx);
+    }
+    widgets::input_frame("tag-page-input", placeholder, text, true, &theme, px(240.0))
+        .track_focus(&focus)
+        .on_key_down(cx.listener(|app: &mut AppState, ev: &gpui::KeyDownEvent, _win, cx| {
+            let ks = &ev.keystroke;
+            if ks.key == "escape" {
+                app.tag_draft = None;
+                cx.notify();
+                return;
+            }
+            if ks.key == "enter" {
+                match app.tag_draft.clone() {
+                    Some(crate::app_state::TagDraft::Create { text }) => {
+                        app.create_tag_page(&text, cx);
+                    }
+                    Some(crate::app_state::TagDraft::Rename { id, text }) => {
+                        app.rename_tag_page(id, &text, cx);
+                    }
+                    _ => {}
+                }
+                return;
+            }
+            if ks.key == "backspace" {
+                match &mut app.tag_draft {
+                    Some(crate::app_state::TagDraft::Create { text })
+                    | Some(crate::app_state::TagDraft::Rename { text, .. }) => {
+                        text.pop();
+                        cx.notify();
+                    }
+                    _ => {}
+                }
+                return;
+            }
+            if let Some(ch) = &ks.key_char {
+                if !ks.modifiers.control && !ks.modifiers.platform && !ks.modifiers.alt {
+                    match &mut app.tag_draft {
+                        Some(crate::app_state::TagDraft::Create { text })
+                        | Some(crate::app_state::TagDraft::Rename { text, .. }) => {
+                            text.push_str(ch);
+                            cx.notify();
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }))
+        .into_any_element()
+}
+
+fn tag_page_focus_handle(cx: &mut Context<AppState>) -> FocusHandle {
+    use std::cell::RefCell;
+    thread_local! {
+        static HANDLE: RefCell<Option<FocusHandle>> = const { RefCell::new(None) };
+    }
+    HANDLE.with(|cell| {
+        let mut opt = cell.borrow_mut();
+        opt.get_or_insert_with(|| cx.focus_handle()).clone()
+    })
 }
 
 /// Categories page (phase 5): multi-root tree with inline management.
@@ -820,9 +1289,20 @@ fn render_cat_node(
         row = row.child(div().w(px(16.0)));
     }
 
-    // Name.
+    // Name (clickable to browse assets in this category).
+    let cat_name_for_browse = cat_name.clone();
     row = row.child(
-        div().flex_grow(1.0).text_sm().text_color(theme.text_primary).child(cat_name.clone()),
+        div()
+            .id(ElementId::Name(format!("cat-browse-{}", cat_id).into()))
+            .flex_grow(1.0)
+            .cursor_pointer()
+            .text_sm()
+            .text_color(theme.text_primary)
+            .hover(move |s| s.underline())
+            .on_click(cx.listener(move |app: &mut AppState, _ev, _win, cx| {
+                app.filter_by_category(cat_id, cat_name_for_browse.clone(), cx);
+            }))
+            .child(cat_name.clone()),
     );
 
     // Inline drafts for this node.
@@ -1710,13 +2190,27 @@ fn theme_placeholder() -> Theme {
 fn render_grid(
     app: &mut AppState,
     rows: Vec<crate::adapter::AssetRow>,
-    _window: &mut Window,
+    window: &mut Window,
     cx: &mut Context<AppState>,
 ) -> AnyElement {
     let theme = app.theme(cx);
     let stop = settings::settings(cx).grid_stop();
-    let cell_w = stop + 2.0 * t::GRID_GAP;
-    let cols = ((MAIN_MIN_WIDTH / cell_w).floor() as usize).max(1);
+    let vp_w = window.viewport_size().width.as_f32();
+    let sb_w = if sidebar_collapsed(vp_w) {
+        t::SIDEBAR_ICON_WIDTH
+    } else {
+        t::SIDEBAR_WIDTH
+    };
+    let insp_w = if app.selected.is_some()
+        && !inspector_collapsed(vp_w, true, app.inspector_expanded)
+    {
+        t::INSPECTOR_WIDTH
+    } else {
+        0.0
+    };
+    let avail_w = (vp_w - sb_w - insp_w - t::SPACE_3 * 2.0).max(MAIN_MIN_WIDTH);
+    let cell_w = stop + t::GRID_GAP;
+    let cols = ((avail_w / cell_w).floor() as usize).max(1);
     let density = settings::settings(cx).grid_density;
 
     let mut grid = div()
@@ -1725,7 +2219,8 @@ fn render_grid(
         .grid_cols(cols as u16)
         .gap(px(t::GRID_GAP))
         .p(px(t::SPACE_3))
-        .id("scroll")
+        .flex_grow(1.0)
+        .min_h_0()
         .overflow_y_scroll();
     for row in rows {
         grid = grid.child(grid_cell(app, row, stop, density, &theme, cx));
@@ -1737,10 +2232,12 @@ fn render_grid(
         .flex_grow(1.0)
         .min_h_0()
         .child(grid)
-        .child(status_bar(count, &theme))
+        .child(status_bar(app, count, &theme))
         .into_any_element()
 }
 
+/// One grid card: 4:3 fixed-ratio preview, stable layout across all four
+/// thumbnail states (present / absent / loading / failed).
 fn grid_cell(
     app: &mut AppState,
     row: crate::adapter::AssetRow,
@@ -1753,21 +2250,14 @@ fn grid_cell(
     let selected = app.selected == Some(id);
     let thumb_id: ElementId = ElementId::Name(format!("cell-{}", id).into());
 
-    // Thumbnail area: 1:1, bg_inset, radius 4, cover (spec §7.4).
-    let thumb: AnyElement = if row.has_thumbnail {
-        let path = app
-            .adapter
-            .thumbnail(id_blob(&row), 512)
-            .unwrap_or_else(|_| std::path::PathBuf::new());
-        if path.as_os_str().is_empty() {
-            fallback_tile(&row, theme)
-        } else {
-            img(path)
+    // Thumbnail: any state renders inside the same fixed-ratio preview box.
+    let preview: AnyElement = if row.has_thumbnail {
+        match app.adapter.thumbnail(id_blob(&row), 512) {
+            Ok(path) if !path.as_os_str().is_empty() => img(path)
                 .object_fit(gpui::ObjectFit::Cover)
                 .size_full()
-                .rounded(px(t::RADIUS_THUMBNAIL))
-                .overflow_hidden()
-                .into_any_element()
+                .into_any_element(),
+            _ => fallback_tile(&row, theme),
         }
     } else {
         fallback_tile(&row, theme)
@@ -1775,28 +2265,41 @@ fn grid_cell(
 
     let name = row.asset.name.clone();
     let meta = row.meta_line();
+    let kind = row.kind_label();
 
     div()
         .id(thumb_id)
         .flex()
         .flex_col()
-        .gap_1()
-        .p(px(t::GRID_GAP / 2.0))
-        .rounded(px(t::RADIUS_CHILD))
-        .when(selected, |el| el.bg(theme.bg1))
-        .when(!selected, |el| el.hover(move |s| s.bg(theme.bg1)))
+        .gap(px(t::SPACE_2))
+        .p(px(t::SPACE_2))
+        .rounded(px(t::RADIUS_CONTROL))
+        .border_1()
+        .border_color(if selected {
+            theme.border_strong
+        } else {
+            theme.border
+        })
+        .bg(if selected { theme.bg1 } else { theme.bg0 })
+        .when(!selected, |el| {
+            el.hover(move |s| s.bg(theme.bg1).border_color(theme.border_control_hover))
+        })
+        .active(move |s| s.bg(theme.pressed))
         .cursor_pointer()
         .on_click(cx.listener(move |app: &mut AppState, _ev, _win, cx| app.select(id, cx)))
-        .relative()
+        // Fixed 4:3 preview — identical box for all thumbnail states.
         .child(
             div()
-                .aspect_ratio(1.0)
+                .aspect_ratio(4.0 / 3.0)
                 .w_full()
                 .rounded(px(t::RADIUS_THUMBNAIL))
+                .border_1()
+                .border_color(theme.border)
                 .overflow_hidden()
-                .bg(theme.bg_inset)
-                .child(thumb),
+                .bg(theme.surface_muted)
+                .child(preview),
         )
+        // Name: 13px Medium, single-line middle ellipsis.
         .child(
             div()
                 .text_color(theme.text_primary)
@@ -1806,27 +2309,49 @@ fn grid_cell(
                 .text_ellipsis_middle()
                 .child(name),
         )
+        // Auxiliary: type label + size/dimensions, 11px Secondary.
         .child(
             div()
-                .text_color(theme.text_tertiary)
-                .text_size(px(t::CAPTION_SIZE))
-                .line_height(relative(t::CAPTION_LINE / t::CAPTION_SIZE))
-                .font_family(t::FONT_MONO)
-                .font_features(t::tabular_nums())
-                .text_ellipsis()
-                .child(meta),
+                .flex()
+                .items_center()
+                .gap(px(t::SPACE_2))
+                .text_color(theme.text_secondary)
+                .text_size(px(t::CARD_META_SIZE))
+                .line_height(relative(t::CARD_META_LINE / t::CARD_META_SIZE))
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .rounded(px(t::RADIUS_THUMBNAIL))
+                        .bg(if selected {
+                            theme.inverted_bg
+                        } else {
+                            theme.bg_inset
+                        })
+                        .border_1()
+                        .border_color(if selected {
+                            theme.inverted_bg
+                        } else {
+                            theme.border
+                        })
+                        .text_color(if selected {
+                            theme.inverted_fg
+                        } else {
+                            theme.text_secondary
+                        })
+                        .font_family(t::FONT_MONO)
+                        .px(px(5.0))
+                        .child(kind),
+                )
+                .child(
+                    div()
+                        .flex_grow(1.0)
+                        .min_w_0()
+                        .truncate()
+                        .font_family(t::FONT_MONO)
+                        .font_features(t::tabular_nums())
+                        .child(meta),
+                ),
         )
-        .when(selected, |el| {
-            el.child(
-                div()
-                    .absolute()
-                    .left_0()
-                    .top_0()
-                    .bottom_0()
-                    .w(px(t::SELECTED_BAR_WIDTH))
-                    .bg(theme.accent),
-            )
-        })
         .map(|el| {
             let _ = density;
             let _ = stop;
@@ -1835,19 +2360,18 @@ fn grid_cell(
         .into_any_element()
 }
 
-/// The bg_inset tile with a mime-appropriate Lucide icon for non-image
-/// assets (spec §7.4).
+/// Stable preview fallback: muted surface + 30px mime icon centered.
 fn fallback_tile(row: &crate::adapter::AssetRow, theme: &Theme) -> AnyElement {
     div()
         .flex()
         .items_center()
         .justify_center()
         .size_full()
-        .bg(theme.bg_inset)
+        .bg(theme.surface_muted)
         .child(icons::icon_faint(
             row.kind_icon(),
             theme.text_secondary,
-            32.0,
+            t::CARD_ICON_SIZE,
         ))
         .into_any_element()
 }
@@ -1867,15 +2391,16 @@ fn render_list(
     let header = div()
         .flex()
         .items_center()
-        .h(px(28.0))
+        .h(px(32.0))
         .px(px(t::SPACE_3))
         .gap_2()
+        .bg(theme.bg_inset)
         .border_b_1()
         .border_color(theme.border)
-        .child(list_col("名称", 0.60, &theme))
-        .child(list_col("类型", 0.15, &theme))
-        .child(list_col("大小", 0.10, &theme))
-        .child(list_col("修改时间", 0.15, &theme));
+        .child(list_col("名称", 0.56, &theme))
+        .child(list_col("类型", 0.16, &theme))
+        .child(list_col("大小", 0.12, &theme))
+        .child(list_col("修改时间", 0.16, &theme));
 
     let mut list = div()
         .id("asset-list")
@@ -1883,7 +2408,6 @@ fn render_list(
         .flex_col()
         .flex_grow(1.0)
         .min_h_0()
-        .id("scroll")
         .overflow_y_scroll();
     for row in rows {
         list = list.child(list_row(app, row, &theme, cx));
@@ -1896,7 +2420,7 @@ fn render_list(
         .min_h_0()
         .child(header)
         .child(list)
-        .child(status_bar(count, &theme))
+        .child(status_bar(app, count, &theme))
         .into_any_element()
 }
 
@@ -1905,8 +2429,9 @@ fn list_col(label: &str, frac: f32, theme: &Theme) -> AnyElement {
         .flex_basis(relative(frac))
         .flex_grow_0()
         .flex_shrink_0()
+        .font_family(t::FONT_MONO)
         .text_color(theme.text_tertiary)
-        .text_size(px(t::CAPTION_SIZE))
+        .text_size(px(t::MICRO_SIZE))
         .child(label.to_string())
         .into_any_element()
 }
@@ -1920,6 +2445,7 @@ fn list_row(
     let id = row.id();
     let selected = app.selected == Some(id);
     let name = row.asset.name.clone();
+    let kind_icon = row.kind_icon();
     let mime = row.asset.mime_type.clone();
     let size = row.size_label.clone();
     let time = crate::format::local_datetime(&row.asset.updated_at);
@@ -1931,17 +2457,44 @@ fn list_row(
         .h(px(t::LIST_ROW_HEIGHT))
         .px(px(t::SPACE_3))
         .gap_2()
+        .border_b_1()
+        .border_color(theme.border)
         .text_color(theme.text_primary)
-        .text_size(px(t::BODY_SIZE))
+        .text_size(px(t::BODY_STRONG_SIZE))
         .when(selected, |el| el.bg(theme.bg1))
-        .when(!selected, |el| el.hover(move |s| s.bg(theme.bg1)))
+        .when(!selected, |el| el.hover(move |s| s.bg(theme.hover)))
         .cursor_pointer()
         .on_click(cx.listener(move |app: &mut AppState, _ev, _win, cx| app.select(id, cx)))
         .relative()
-        .child(list_cell(name, 0.60, theme, true))
-        .child(list_cell(mime, 0.15, theme, false))
-        .child(list_cell(size, 0.10, theme, false))
-        .child(list_cell(time, 0.15, theme, false));
+        .child(
+            div()
+                .flex_basis(relative(0.56))
+                .flex_grow_0()
+                .flex_shrink_0()
+                .min_w_0()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(icons::icon_sm(
+                    kind_icon,
+                    if selected {
+                        theme.text_primary
+                    } else {
+                        theme.text_secondary
+                    },
+                ))
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .font_weight(t::BODY_STRONG_WEIGHT)
+                        .text_color(theme.text_primary)
+                        .child(name),
+                ),
+        )
+        .child(list_cell(mime, 0.16, theme, false))
+        .child(list_cell(size, 0.12, theme, false))
+        .child(list_cell(time, 0.16, theme, false));
 
     if selected {
         row_el = row_el.child(
@@ -1951,7 +2504,7 @@ fn list_row(
                 .top_0()
                 .bottom_0()
                 .w(px(t::SELECTED_BAR_WIDTH))
-                .bg(theme.accent),
+                .bg(theme.inverted_bg),
         );
     }
     row_el.into_any_element()
@@ -1980,15 +2533,33 @@ fn list_cell(text: String, frac: f32, theme: &Theme, strong: bool) -> AnyElement
 }
 
 /// "N 个素材" micro status line (spec §7.6) — only when non-empty.
-fn status_bar(count: usize, theme: &Theme) -> AnyElement {
+fn status_bar(app: &AppState, count: usize, theme: &Theme) -> AnyElement {
+    let hint = if app.selected.is_some() {
+        "↑↓ 切换 · ESC 取消选择"
+    } else {
+        "↑↓ 选择 · ⌘F 搜索"
+    };
     div()
         .flex()
-        .justify_end()
+        .items_center()
+        .justify_between()
+        .h(px(26.0))
         .px(px(t::SPACE_3))
-        .py(px(t::SPACE_1))
+        .border_t_1()
+        .border_color(theme.border)
+        .bg(theme.bg0)
         .child(
             div()
+                .font_family(t::FONT_MONO)
                 .text_color(theme.text_tertiary)
+                .text_size(px(t::MICRO_SIZE))
+                .child(hint),
+        )
+        .child(
+            div()
+                .font_family(t::FONT_MONO)
+                .font_features(t::tabular_nums())
+                .text_color(theme.text_secondary)
                 .text_size(px(t::MICRO_SIZE))
                 .child(format!("{count} 个素材")),
         )
@@ -2018,6 +2589,7 @@ pub fn render_inspector(
 
     let width = t::INSPECTOR_WIDTH;
     let mut panel = div()
+        .id("inspector-panel")
         .flex()
         .flex_col()
         .h_full()
@@ -2026,15 +2598,47 @@ pub fn render_inspector(
         .border_l_1()
         .border_color(theme.border)
         .bg(theme.bg0)
-        .id("scroll")
         .overflow_y_scroll();
 
-    // Preview: large image, max-height 240, bg_inset, radius 8 (spec §7.5).
+    // Editorial header bar (44px, matches topbar height).
+    panel = panel.child(
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .h(px(t::TOPBAR_HEIGHT))
+            .flex_shrink_0()
+            .px(px(t::SPACE_4))
+            .border_b_1()
+            .border_color(theme.border)
+            .child(
+                div()
+                    .font_family(t::FONT_MONO)
+                    .text_color(theme.text_tertiary)
+                    .text_size(px(t::MICRO_SIZE))
+                    .child("INSPECTOR"),
+            )
+            .child(
+                widgets::icon_button(
+                    "inspector-close",
+                    "x",
+                    &theme,
+                    true,
+                    false,
+                    Some("关闭详情 (ESC)"),
+                )
+                .on_click(cx.listener(|app: &mut AppState, _ev, _win, cx| {
+                    app.clear_selection(cx);
+                })),
+            ),
+    );
+
+    // Preview: fixed 4:3-ish shell with a 48px file icon when no thumbnail.
     let preview: AnyElement = if row.has_thumbnail {
         match app.adapter.thumbnail(row.asset.current_blob_id, 512) {
             Ok(path) => img(path)
                 .object_fit(gpui::ObjectFit::Contain)
-                .h(px(240.0))
+                .h(px(200.0))
                 .w_full()
                 .rounded(px(t::RADIUS_CHILD))
                 .overflow_hidden()
@@ -2047,30 +2651,57 @@ pub fn render_inspector(
 
     panel = panel.child(
         div()
-            .m(px(t::SPACE_3))
+            .m(px(t::SPACE_4))
             .flex()
             .justify_center()
+            .aspect_ratio(4.0 / 3.0)
             .rounded(px(t::RADIUS_CHILD))
-            .bg(theme.bg_inset)
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.surface_muted)
             .overflow_hidden()
             .child(preview),
     );
 
-    // Name (title size, 1-line truncate).
+    // Name: 14px Medium, max two lines. UUID-style names fall back to a
+    // human label without modifying the underlying asset data.
+    let display_name = if is_uuid_style(&row.asset.name) {
+        "未命名素材".to_string()
+    } else {
+        row.asset.name.clone()
+    };
     panel = panel.child(
         div()
             .px(px(t::SPACE_4))
+            .min_w_0()
+            .w_full()
             .text_color(theme.text_primary)
-            .text_size(px(t::TITLE_SIZE))
-            .line_height(relative(t::TITLE_LINE / t::TITLE_SIZE))
-            .font_weight(t::TITLE_WEIGHT)
-            .truncate()
-            .child(row.asset.name.clone()),
+            .text_size(px(14.0))
+            .line_height(relative(20.0 / 14.0))
+            .font_weight(t::BODY_STRONG_WEIGHT)
+            .line_clamp(2)
+            .when(display_name.chars().count() > 40, |el| el.text_ellipsis_middle())
+            .child(display_name),
+    );
+
+    // Original Asset ID: 11px Secondary, single-line middle ellipsis.
+    panel = panel.child(
+        div()
+            .px(px(t::SPACE_4))
+            .pt(px(t::SPACE_1))
+            .text_color(theme.text_secondary)
+            .text_size(px(t::CARD_META_SIZE))
+            .line_height(relative(t::CARD_META_LINE / t::CARD_META_SIZE))
+            .font_family(t::FONT_MONO)
+            .font_features(t::tabular_nums())
+            .text_ellipsis_middle()
+            .child(row.id().to_string()),
     );
 
     // File path (caption, 2-line clamp). UI-layer join over storage root.
-    let path = app
-        .blob_path(&row.asset)
+    let blob_path_opt = app.blob_path(&row.asset);
+    let path = blob_path_opt
+        .as_ref()
         .map(|p| p.to_string_lossy().to_string())
         .unwrap_or_else(|| "（路径不可用）".to_string());
     panel = panel.child(
@@ -2084,52 +2715,94 @@ pub fn render_inspector(
             .font_family(t::FONT_MONO)
             .child(path),
     );
+    if let Some(p) = blob_path_opt {
+        if let Some(parent) = p.parent().map(|d| d.to_string_lossy().to_string()) {
+            panel = panel.child(
+                div().px(px(t::SPACE_4)).pt(px(t::SPACE_2)).child(
+                    widgets::button_compact("reveal-blob", "打开所在目录", &theme, false, true)
+                        .on_click(move |_ev, _win, _cx| {
+                            crate::settings_view::open_in_file_manager(&parent);
+                        }),
+                ),
+            );
+        }
+    }
 
-    // Attributes (dt/dd), only meaningful values (spec §7.5).
-    panel = panel.child(
-        div()
-            .px(px(t::SPACE_4))
-            .pt(px(t::SPACE_3))
-            .flex()
-            .flex_col()
-            .gap_1()
-            .child(widgets::attribute_row(
-                "格式",
-                &row.asset.mime_type,
-                &theme,
-                false,
-            ))
-            .child(widgets::attribute_row(
-                "大小",
-                &row.size_label,
-                &theme,
-                true,
-            )),
-    );
-    if let Some(dims) = &row.dimensions {
+    // Blob hash: real value, mono 11px, max two lines, never stretches the
+    // panel. Omitted entirely when Core has no hash.
+    if let Some(hash) = app.adapter.blob_hash_label(row.asset.current_blob_id) {
         panel = panel.child(
             div()
                 .px(px(t::SPACE_4))
-                .child(widgets::attribute_row("尺寸", dims, &theme, true)),
+                .pt(px(t::SPACE_1))
+                .flex()
+                .flex_col()
+                .min_w_0()
+                .child(
+                    div()
+                        .text_color(theme.text_secondary)
+                        .text_size(px(t::MICRO_SIZE))
+                        .child("Blob Hash"),
+                )
+                .child(
+                    div()
+                        .w_full()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .line_clamp(2)
+                        .text_color(theme.text_primary)
+                        .text_size(px(11.0))
+                        .line_height(relative(t::CARD_META_LINE / 11.0))
+                        .font_family(t::FONT_MONO)
+                        .font_features(t::tabular_nums())
+                        .child(hash),
+                ),
         );
     }
-    panel = panel.child(div().px(px(t::SPACE_4)).child(widgets::attribute_row(
+
+    // Attributes (dt/dd), only meaningful values (spec §7.5).
+    let mut attrs = div()
+        .mx(px(t::SPACE_4))
+        .mt(px(t::SPACE_4))
+        .pt(px(t::SPACE_3))
+        .border_t_1()
+        .border_color(theme.border)
+        .flex()
+        .flex_col()
+        .gap_1()
+        .child(widgets::attribute_row(
+            "格式",
+            &row.asset.mime_type,
+            &theme,
+            true,
+        ))
+        .child(widgets::attribute_row(
+            "大小",
+            &row.size_label,
+            &theme,
+            true,
+        ));
+    if let Some(dims) = &row.dimensions {
+        attrs = attrs.child(widgets::attribute_row("尺寸", dims, &theme, true));
+    }
+    attrs = attrs.child(widgets::attribute_row(
         "导入时间",
         &crate::format::local_datetime(&row.asset.created_at),
         &theme,
-        false,
-    )));
+        true,
+    ));
 
     // Version: only when latest_version > 1 AND the current version has a
     // note (spec §7.5). Otherwise the whole item is skipped.
     if let Some(note) = app.adapter.current_version_note(&row.asset) {
-        panel = panel.child(div().px(px(t::SPACE_4)).child(widgets::attribute_row(
+        attrs = attrs.child(widgets::attribute_row(
             "版本",
             &format!("v{} · {}", note.version, note.note),
             &theme,
             false,
-        )));
+        ));
     }
+    panel = panel.child(attrs);
 
     // Dynamic detail sections — only fields with a real value render
     // (spec §7.5). No `if false`, no "暂无" placeholders.
@@ -2173,6 +2846,9 @@ pub fn render_inspector(
     // themselves; removal never deletes a tag).
     panel = panel.child(widgets::spacer(t::SPACE_3));
     panel = panel.child(render_tag_section(app, &theme, _window, cx));
+
+    // Categories section — per-asset category links.
+    panel = panel.child(render_category_section(app, &theme, cx));
 
     // "添加更多信息…" entry and the edit form — Core metadata persistence
     // (migration 0006) landed, so the entry is executable again.
@@ -2347,15 +3023,179 @@ fn render_tag_section(
     col.into_any_element()
 }
 
+/// Inspector category section: assigned category chips (with × to unassign)
+/// + "+ 分类" inline picker over existing categories.
+fn render_category_section(
+    app: &mut AppState,
+    theme: &Theme,
+    cx: &mut Context<AppState>,
+) -> AnyElement {
+    let mut col = div()
+        .flex()
+        .flex_col()
+        .gap(px(t::SPACE_2))
+        .mx(px(t::SPACE_4))
+        .pt(px(t::SPACE_3))
+        .border_t_1()
+        .border_color(theme.border);
+
+    col = col.child(
+        div()
+            .flex()
+            .items_center()
+            .gap(px(t::SPACE_2))
+            .child(icons::icon_sm("shapes", theme.text_secondary))
+            .child(
+                div()
+                    .text_size(px(t::CAPTION_SIZE))
+                    .text_color(theme.text_secondary)
+                    .child("分类"),
+            ),
+    );
+
+    let mut chips = div().flex().flex_wrap().gap(px(t::SPACE_1));
+    if app.asset_categories.is_empty() && !app.cat_picker_open {
+        chips = chips.child(
+            div()
+                .text_size(px(t::CAPTION_SIZE))
+                .text_color(theme.text_tertiary)
+                .child("未分配分类"),
+        );
+    }
+    for cat in app.asset_categories.clone() {
+        let cid = cat.id;
+        let chip = div()
+            .id(ElementId::Name(format!("cat-chip-{}", cid).into()))
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .px(px(t::SPACE_2))
+            .py(px(2.0))
+            .rounded(px(t::RADIUS_CONTROL))
+            .bg(theme.bg1)
+            .border_1()
+            .border_color(theme.border)
+            .text_size(px(t::CAPTION_SIZE))
+            .text_color(theme.text_primary)
+            .child(cat.name.clone())
+            .child(
+                div()
+                    .id(ElementId::Name(format!("cat-chip-rm-{}", cid).into()))
+                    .cursor_pointer()
+                    .text_color(theme.text_tertiary)
+                    .hover(|s| s.text_color(theme.text_primary))
+                    .on_click(cx.listener(move |app: &mut AppState, _ev, _win, cx| {
+                        app.remove_category_from_selected(cid, cx);
+                    }))
+                    .child("×"),
+            );
+        chips = chips.child(chip);
+    }
+    col = col.child(chips);
+
+    if !app.cat_picker_open {
+        col = col.child(
+            div()
+                .id("cat-add-trigger")
+                .cursor_pointer()
+                .text_size(px(t::CAPTION_SIZE))
+                .text_color(theme.text_secondary)
+                .hover(|s| s.text_color(theme.text_primary))
+                .on_click(cx.listener(|app: &mut AppState, _ev, _win, cx| {
+                    app.refresh_asset_categories();
+                    app.cat_picker_open = true;
+                    cx.notify();
+                }))
+                .child("+ 关联分类"),
+        );
+    } else {
+        let assigned_ids: Vec<mw_common::Id> =
+            app.asset_categories.iter().map(|c| c.id).collect();
+        let candidates: Vec<mw_domain::Category> = app
+            .categories
+            .iter()
+            .filter(|c| !assigned_ids.contains(&c.id))
+            .cloned()
+            .collect();
+
+        let mut menu = div()
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .p(px(t::SPACE_1))
+            .rounded(px(t::RADIUS_CONTROL))
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.bg1);
+
+        if candidates.is_empty() {
+            menu = menu.child(
+                div()
+                    .px(px(t::SPACE_2))
+                    .py(px(4.0))
+                    .text_size(px(t::CAPTION_SIZE))
+                    .text_color(theme.text_tertiary)
+                    .child("暂无可关联的分类（可在侧栏「分类」中创建）"),
+            );
+        } else {
+            for cand in candidates {
+                let cid = cand.id;
+                menu = menu.child(
+                    div()
+                        .id(ElementId::Name(format!("cat-cand-{}", cid).into()))
+                        .cursor_pointer()
+                        .px(px(t::SPACE_2))
+                        .py(px(4.0))
+                        .rounded(px(t::RADIUS_THUMBNAIL))
+                        .text_size(px(t::CAPTION_SIZE))
+                        .text_color(theme.text_primary)
+                        .hover(|s| s.bg(theme.hover))
+                        .on_click(cx.listener(move |app: &mut AppState, _ev, _win, cx| {
+                            app.add_category_to_selected(cid, cx);
+                        }))
+                        .child(cand.name.clone()),
+                );
+            }
+        }
+        menu = menu.child(
+            div()
+                .id("cat-picker-cancel")
+                .cursor_pointer()
+                .px(px(t::SPACE_2))
+                .py(px(4.0))
+                .text_size(px(t::CAPTION_SIZE))
+                .text_color(theme.text_tertiary)
+                .hover(|s| s.text_color(theme.text_primary))
+                .on_click(cx.listener(|app: &mut AppState, _ev, _win, cx| {
+                    app.cat_picker_open = false;
+                    cx.notify();
+                }))
+                .child("取消"),
+        );
+        col = col.child(menu);
+    }
+
+    col.into_any_element()
+}
+
+/// True when a name is a bare UUID/hex identifier rather than a human name.
+/// Used only to choose a display label — the asset data is never changed.
+fn is_uuid_style(name: &str) -> bool {
+    // Accept a bare UUID/hex id or a conventional "<prefix>-<uuid>" name.
+    let tail = name.rsplit('-').take(5).collect::<Vec<_>>().join("-");
+    let compact = tail.replace('-', "");
+    compact.len() >= 32 && compact.chars().all(|c| c.is_ascii_hexdigit())
+}
+
 fn preview_placeholder(row: &crate::adapter::AssetRow, theme: &Theme) -> AnyElement {
     div()
         .flex()
         .items_center()
         .justify_center()
         .w_full()
-        .h(px(160.0))
+        .h_full()
         .rounded(px(t::RADIUS_CHILD))
-        .bg(theme.bg_inset)
+        .bg(theme.surface_muted)
         .child(icons::icon_faint(
             row.kind_icon(),
             theme.text_secondary,
@@ -3313,6 +4153,7 @@ pub fn render_new_asset(
 
     let focus = new_asset_focus_handle(cx);
     let focused = focus.is_focused(window);
+    let focus_for_click = focus.clone();
     card = card.child(
         widgets::input_frame(
             "new-asset-name",
@@ -3323,6 +4164,10 @@ pub fn render_new_asset(
             px(312.0),
         )
         .track_focus(&focus)
+        .on_click(cx.listener(move |_app: &mut AppState, _ev, window, cx| {
+            focus_for_click.focus(window, cx);
+            cx.notify();
+        }))
         .on_key_down(cx.listener(
             |app: &mut AppState, ev: &gpui::KeyDownEvent, _win, cx| {
                 let ks = &ev.keystroke;

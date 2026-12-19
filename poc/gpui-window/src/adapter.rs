@@ -70,17 +70,60 @@ impl AssetRow {
         }
     }
 
-    /// Lucide icon for non-image assets (spec §7.4).
+    /// Lucide icon derived purely from the existing `mime_type` string.
+    ///
+    /// No new classification business logic — just a view-layer mapping to
+    /// the six neutral Lucide file glyphs.
     pub fn kind_icon(&self) -> &'static str {
         let mime = &self.asset.mime_type;
         if mime.starts_with("image/") {
-            "image"
-        } else if mime.starts_with("audio/") {
-            "audio-lines"
+            "file-image"
         } else if mime.starts_with("video/") {
-            "video"
+            "file-video"
+        } else if mime.starts_with("audio/") {
+            "file-audio"
+        } else if mime.starts_with("text/")
+            || mime.contains("json")
+            || mime.contains("xml")
+            || mime.contains("pdf")
+        {
+            "file-text"
+        } else if mime.contains("zip")
+            || mime.contains("tar")
+            || mime.contains("gzip")
+            || mime.contains("rar")
+            || mime.contains("7z")
+        {
+            "file-archive"
         } else {
             "file"
+        }
+    }
+
+    /// Short human-readable type label derived from `mime_type` (view only).
+    pub fn kind_label(&self) -> &'static str {
+        let mime = &self.asset.mime_type;
+        if mime.starts_with("image/") {
+            "图片"
+        } else if mime.starts_with("video/") {
+            "视频"
+        } else if mime.starts_with("audio/") {
+            "音频"
+        } else if mime.starts_with("text/")
+            || mime.contains("json")
+            || mime.contains("xml")
+            || mime.contains("pdf")
+        {
+            "文本"
+        } else if mime.contains("zip")
+            || mime.contains("tar")
+            || mime.contains("gzip")
+            || mime.contains("rar")
+            || mime.contains("7z")
+        {
+            "压缩包"
+        } else {
+            "文件"
         }
     }
 }
@@ -123,6 +166,13 @@ impl DesktopAdapter {
     }
 
     // ---- Paths (read-only, degraded quietly) ----
+
+    /// Real content hash of the current blob as a display string, straight
+    /// from Core. `None` when the blob has no hash — the Inspector omits the
+    /// row rather than inventing a placeholder.
+    pub fn blob_hash_label(&self, blob_id: Id) -> Option<String> {
+        self.core.blob_hash(blob_id).ok().flatten()
+    }
 
     /// Storage root as a display string (settings/storage tab, status line).
     pub fn storage_root_label(&self) -> String {
@@ -465,6 +515,18 @@ impl DesktopAdapter {
         self.core.reorder_category(id, new_sort_order).map_err(AdapterError)
     }
 
+    pub fn list_categories_of_asset(&self, asset_id: Id) -> AdapterResult<Vec<mw_domain::Category>> {
+        self.core
+            .list_categories_of_asset(asset_id)
+            .map_err(AdapterError)
+    }
+
+    pub fn list_assets_by_category(&self, category_id: Id) -> AdapterResult<Vec<Asset>> {
+        self.core
+            .list_assets_by_category(category_id)
+            .map_err(AdapterError)
+    }
+
     pub fn category_asset(&self, category_id: Id, asset_id: Id) -> AdapterResult<()> {
         self.core.category_asset(category_id, asset_id).map_err(AdapterError)
     }
@@ -516,7 +578,7 @@ mod tests {
         assert!(rows[0].dimensions.is_none());
         assert!(!rows[0].has_thumbnail);
         assert_eq!(rows[0].size_label, crate::format::human_size(12));
-        assert_eq!(rows[0].kind_icon(), "image");
+        assert_eq!(rows[0].kind_icon(), "file-image");
     }
 
     #[test]
