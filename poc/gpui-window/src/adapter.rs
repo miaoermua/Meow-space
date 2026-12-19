@@ -384,6 +384,94 @@ impl DesktopAdapter {
     pub fn integrity_result(&self, task_id: Id) -> AdapterResult<Option<IntegritySummary>> {
         Ok(self.worker.integrity_summary(task_id))
     }
+
+    // ---- Taxonomy (tags / categories — synchronous Core pass-through) ----
+    //
+    // Pure seam: no UI-side domain rules (normalization, cycle detection,
+    // delete guards all live in Core/repositories). Business rejections
+    // (DataConflict reasons) travel through AdapterError so the UI can show
+    // them verbatim.
+
+    pub fn list_tags(&self) -> AdapterResult<Vec<mw_domain::Tag>> {
+        self.core.list_tags().map_err(AdapterError)
+    }
+
+    pub fn create_tag(&self, name: &str) -> AdapterResult<mw_domain::Tag> {
+        self.core.create_tag(name).map_err(AdapterError)
+    }
+
+    pub fn rename_tag(&self, id: Id, name: &str) -> AdapterResult<mw_domain::Tag> {
+        self.core.rename_tag(id, name).map_err(AdapterError)
+    }
+
+    pub fn delete_tag(&self, id: Id) -> AdapterResult<()> {
+        self.core.delete_tag(id).map_err(AdapterError)
+    }
+
+    /// Tags of one asset (default: soft-deleted assets report none).
+    pub fn list_tags_of_asset(&self, asset_id: Id) -> AdapterResult<Vec<mw_domain::Tag>> {
+        self.core.list_tags_of_asset(asset_id).map_err(AdapterError)
+    }
+
+    /// Assets carrying a tag (default excludes soft-deleted).
+    pub fn list_assets_by_tag(&self, tag_id: Id) -> AdapterResult<Vec<Asset>> {
+        self.core.list_assets_by_tag(tag_id).map_err(AdapterError)
+    }
+
+    pub fn tag_asset(&self, asset_id: Id, tag_id: Id) -> AdapterResult<()> {
+        self.core.tag_asset(asset_id, tag_id).map_err(AdapterError)
+    }
+
+    /// Removes the link only — the tag itself survives (Core rule).
+    pub fn untag_asset(&self, asset_id: Id, tag_id: Id) -> AdapterResult<()> {
+        self.core.untag_asset(asset_id, tag_id).map_err(AdapterError)
+    }
+
+    pub fn list_categories(&self) -> AdapterResult<Vec<mw_domain::Category>> {
+        self.core.list_categories().map_err(AdapterError)
+    }
+
+    pub fn create_root_category(&self, name: &str, sort_order: i32) -> AdapterResult<mw_domain::Category> {
+        self.core.create_root_category(name, sort_order).map_err(AdapterError)
+    }
+
+    pub fn create_child_category(
+        &self,
+        parent_id: Id,
+        name: &str,
+        sort_order: i32,
+    ) -> AdapterResult<mw_domain::Category> {
+        self.core.create_child_category(parent_id, name, sort_order).map_err(AdapterError)
+    }
+
+    pub fn rename_category(&self, id: Id, name: &str) -> AdapterResult<mw_domain::Category> {
+        self.core.rename_category(id, name).map_err(AdapterError)
+    }
+
+    /// Re-parent; Core/repository enforces the cycle check and sibling
+    /// uniqueness in one transaction — the UI never re-implements them.
+    pub fn move_category(&self, id: Id, new_parent: Option<Id>) -> AdapterResult<mw_domain::Category> {
+        self.core.move_category(id, new_parent).map_err(AdapterError)
+    }
+
+    /// Refused (DataConflict) while children or asset links exist; the
+    /// reason string is shown to the user verbatim.
+    pub fn delete_category(&self, id: Id) -> AdapterResult<()> {
+        self.core.delete_category(id).map_err(AdapterError)
+    }
+
+    /// Sibling reorder: sort_order only, parent unchanged (repo-enforced).
+    pub fn reorder_category(&self, id: Id, new_sort_order: i32) -> AdapterResult<mw_domain::Category> {
+        self.core.reorder_category(id, new_sort_order).map_err(AdapterError)
+    }
+
+    pub fn category_asset(&self, category_id: Id, asset_id: Id) -> AdapterResult<()> {
+        self.core.category_asset(category_id, asset_id).map_err(AdapterError)
+    }
+
+    pub fn uncategory_asset(&self, category_id: Id, asset_id: Id) -> AdapterResult<()> {
+        self.core.uncategory_asset(category_id, asset_id).map_err(AdapterError)
+    }
 }
 
 /// Import outcome re-exported so the UI does not name mw_core items.

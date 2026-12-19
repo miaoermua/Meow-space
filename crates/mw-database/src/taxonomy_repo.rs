@@ -146,6 +146,12 @@ pub trait CategoryRepository: Send + Sync {
     /// Delete. Refused (`DataConflict`) while children or asset links exist.
     fn delete(&self, id: Id) -> Result<()>;
 
+    /// Reorder within siblings. Updates `sort_order` ONLY — never touches
+    /// `parent_id`. Missing category → NotFound. The order value is set
+    /// verbatim (callers derive it from the sibling list they already have,
+    /// same semantics as `list_all`'s `sort_order ASC` read).
+    fn reorder(&self, id: Id, new_sort_order: i32) -> Result<Category>;
+
     fn get(&self, id: Id) -> Result<Category>;
 
     /// Whole forest, roots first then children (suitable for tree building).
@@ -647,6 +653,29 @@ impl CategoryRepository for SqliteCategoryRepository {
         self.get(id)
     }
 
+    fn reorder(&self, id: Id, new_sort_order: i32) -> Result<Category> {
+        // Sibling-only order update: one statement, one transaction, no
+        // parent change possible (the SQL touches sort_order alone).
+        let mut conn = self.db.handle()?;
+        let tx = conn.transaction().map_err(db_err)?;
+        let changed = tx
+            .execute(
+                "UPDATE categories SET sort_order = ?2, updated_at = ?3 WHERE id = ?1",
+                params![
+                    id.to_string(),
+                    new_sort_order,
+                    to_param_ts(&mw_common::DateTime::now()),
+                ],
+            )
+            .map_err(db_err)?;
+        if changed == 0 {
+            return Err(not_found_category(&id));
+        }
+        tx.commit().map_err(db_err)?;
+        drop(conn);
+        self.get(id)
+    }
+
     fn delete(&self, id: Id) -> Result<()> {
         self.ensure_category_exists(id)?;
         let conn = self.db.handle()?;
@@ -1074,6 +1103,32 @@ mod tests {
         let err = cats(&d).move_category(child2.id, Some(r2.id)).unwrap_err();
         assert!(matches!(err, Error::DataConflict { .. }));
         let _ = sibling;
+    }
+
+    /// C11: reorder updates sort_order only; parent unchanged; missing → NotFound.
+    #[test]
+    fn c11_reorder_sibling_only() {
+        let d = db();
+        let r = cats(&d).create_root("Root", 0).unwrap();
+        let a = cats(&d).create_child(r.id, "A", 0).unwrap();
+        let b = cats(&d).create_child(r.id, "B", 1).unwrap();
+        // Move A after B.
+        let reordered = cats(&d).reorder(a.id, 1).unwrap();
+        assert_eq!(reordered.sort_order, 1);
+        assert_eq!(reordered.parent_id, Some(r.id)); // parent untouched
+        // list_all ordering: sort_order ASC, then name ASC on ties.
+        // A=1, B=1 tie → name ASC → A first. Give A a distinct order:
+        cats(&d).reorder(a.id, 5).unwrap();
+        let all = cats(&d).list_all().unwrap();
+        let kids: Vec<&mw_domain::Category> =
+            all.iter().filter(|c| c.parent_id == Some(r.id)).collect();
+        assert_eq!(kids[0].name, "B"); // sort 1
+        assert_eq!(kids[1].name, "A"); // sort 5
+        // Missing category → NotFound.
+        assert!(matches!(
+            cats(&d).reorder(Id::new(), 0).unwrap_err(),
+            Error::NotFound { .. }
+        ));
     }
 
     /// C06: delete refused while children exist.

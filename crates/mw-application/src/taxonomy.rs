@@ -113,6 +113,11 @@ impl CategoryService {
         self.categories.delete(id)
     }
 
+    /// ReorderCategory: sort_order only, parent untouched (repo-enforced).
+    pub fn reorder_category(&self, id: Id, new_sort_order: i32) -> Result<Category> {
+        self.categories.reorder(id, new_sort_order)
+    }
+
     pub fn get_category(&self, id: Id) -> Result<Category> {
         self.categories.get(id)
     }

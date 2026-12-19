@@ -394,6 +394,10 @@ impl Core {
         self.categories.delete_category(id)
     }
 
+    pub fn reorder_category(&self, id: Id, new_sort_order: i32) -> Result<mw_domain::Category> {
+        self.categories.reorder_category(id, new_sort_order)
+    }
+
     pub fn get_category(&self, id: Id) -> Result<mw_domain::Category> {
         self.categories.get_category(id)
     }
