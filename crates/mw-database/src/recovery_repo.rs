@@ -70,7 +70,9 @@ impl RecoveryCandidateRepository for SqliteRecoveryCandidateRepository {
         let conn = self.db.handle()?;
         // One transaction per candidate: discovery commits candidates
         // individually, so a cancelled run keeps everything already written.
-        let tx = conn.unchecked_transaction().map_err(crate::sqlite::db_err)?;
+        let tx = conn
+            .unchecked_transaction()
+            .map_err(crate::sqlite::db_err)?;
 
         // 1. A pending row for the same (source location, candidate path):
         //    refresh its evidence, never its state.
@@ -78,7 +80,10 @@ impl RecoveryCandidateRepository for SqliteRecoveryCandidateRepository {
             .query_row(
                 "SELECT id FROM recovery_candidates \
                  WHERE source_location_id = ?1 AND candidate_path = ?2 AND state = 'pending'",
-                rusqlite::params![candidate.source_location_id.to_string(), candidate.candidate_path],
+                rusqlite::params![
+                    candidate.source_location_id.to_string(),
+                    candidate.candidate_path
+                ],
                 |row| row.get(0),
             )
             .optional()
@@ -99,7 +104,10 @@ impl RecoveryCandidateRepository for SqliteRecoveryCandidateRepository {
                     candidate.candidate_volume_id.as_deref(),
                     candidate.candidate_fs_file_id.as_deref(),
                     candidate.candidate_size as i64,
-                    candidate.candidate_mtime.as_ref().map(mw_common::DateTime::to_rfc3339),
+                    candidate
+                        .candidate_mtime
+                        .as_ref()
+                        .map(mw_common::DateTime::to_rfc3339),
                     candidate.candidate_hash,
                     candidate.expected_blob_id.to_string(),
                     candidate.expected_hash,
@@ -123,7 +131,10 @@ impl RecoveryCandidateRepository for SqliteRecoveryCandidateRepository {
                 "SELECT id FROM recovery_candidates \
                  WHERE source_location_id = ?1 AND candidate_path = ?2 \
                    AND state IN ('confirmed', 'rejected') LIMIT 1",
-                rusqlite::params![candidate.source_location_id.to_string(), candidate.candidate_path],
+                rusqlite::params![
+                    candidate.source_location_id.to_string(),
+                    candidate.candidate_path
+                ],
                 |row| row.get(0),
             )
             .optional()
@@ -149,7 +160,10 @@ impl RecoveryCandidateRepository for SqliteRecoveryCandidateRepository {
                 candidate.candidate_volume_id.as_deref(),
                 candidate.candidate_fs_file_id.as_deref(),
                 candidate.candidate_size as i64,
-                candidate.candidate_mtime.as_ref().map(mw_common::DateTime::to_rfc3339),
+                candidate
+                    .candidate_mtime
+                    .as_ref()
+                    .map(mw_common::DateTime::to_rfc3339),
                 candidate.candidate_hash,
                 candidate.expected_blob_id.to_string(),
                 candidate.expected_hash,
@@ -360,48 +374,49 @@ mod tests {
         assert_eq!(list[0].match_kind, CandidateMatchKind::HashOnly);
     }
 
+    /// Read one candidate row's (hash, state, discovered_at) with the lock
+    /// acquired and released inside the call. Holding `handle()` across a
+    /// `repo.record_candidate()` call would deadlock: both lock the same
+    /// `Arc<Mutex<Connection>>`.
+    fn row_snapshot(repo: &SqliteRecoveryCandidateRepository, id: &Id) -> (String, String, String) {
+        let conn = repo.db.handle().unwrap();
+        conn.query_row(
+            "SELECT candidate_hash, state, discovered_at FROM recovery_candidates WHERE id = ?1",
+            rusqlite::params![id.to_string()],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            },
+        )
+        .unwrap()
+    }
+
+    /// Force a candidate's state with the lock released before returning.
+    fn force_state(repo: &SqliteRecoveryCandidateRepository, id: &Id, state: &str) {
+        let conn = repo.db.handle().unwrap();
+        conn.execute(
+            "UPDATE recovery_candidates SET state = ?1 WHERE id = ?2",
+            rusqlite::params![state, id.to_string()],
+        )
+        .unwrap();
+    }
+
     #[test]
     fn confirmed_andRejected_are_never_overwritten() {
         let repo = SqliteRecoveryCandidateRepository::new(db());
-        let conn = repo.db.handle().unwrap();
         let source = Id::new();
         for (path, state) in [("/root/a.txt", "confirmed"), ("/root/b.txt", "rejected")] {
             let c = candidate(source, path);
             let id = repo.record_candidate(&c).unwrap();
-            conn.execute(
-                "UPDATE recovery_candidates SET state = ?1 WHERE id = ?2",
-                rusqlite::params![state, id.to_string()],
-            )
-            .unwrap();
+            force_state(&repo, &id, state);
             // Rediscovery for the decided pair must not change anything.
             let again = candidate(source, path);
-            let before = conn
-                .query_row(
-                    "SELECT candidate_hash, state, discovered_at FROM recovery_candidates WHERE id = ?1",
-                    rusqlite::params![id.to_string()],
-                    |row| {
-                        Ok((
-                            row.get::<_, String>(0)?,
-                            row.get::<_, String>(1)?,
-                            row.get::<_, String>(2)?,
-                        ))
-                    },
-                )
-                .unwrap();
+            let before = row_snapshot(&repo, &id);
             repo.record_candidate(&again).unwrap();
-            let after = conn
-                .query_row(
-                    "SELECT candidate_hash, state, discovered_at FROM recovery_candidates WHERE id = ?1",
-                    rusqlite::params![id.to_string()],
-                    |row| {
-                        Ok((
-                            row.get::<_, String>(0)?,
-                            row.get::<_, String>(1)?,
-                            row.get::<_, String>(2)?,
-                        ))
-                    },
-                )
-                .unwrap();
+            let after = row_snapshot(&repo, &id);
             assert_eq!(before, after, "decided row '{state}' must be untouched");
         }
     }
@@ -409,15 +424,10 @@ mod tests {
     #[test]
     fn stale_rows_are_never_revived_but_allow_a_new_record() {
         let repo = SqliteRecoveryCandidateRepository::new(db());
-        let conn = repo.db.handle().unwrap();
         let source = Id::new();
         let c = candidate(source, "/root/a.txt");
         let first = repo.record_candidate(&c).unwrap();
-        conn.execute(
-            "UPDATE recovery_candidates SET state = 'stale' WHERE id = ?1",
-            rusqlite::params![first.to_string()],
-        )
-        .unwrap();
+        force_state(&repo, &first, "stale");
 
         // Rediscovery inserts a NEW pending row; the stale row stays stale.
         let again = candidate(source, "/root/a.txt");
@@ -460,14 +470,11 @@ mod tests {
     #[test]
     fn state_filters_narrow_results() {
         let repo = SqliteRecoveryCandidateRepository::new(db());
-        let conn = repo.db.handle().unwrap();
         let source = Id::new();
-        let id = repo.record_candidate(&candidate(source, "/root/a.txt")).unwrap();
-        conn.execute(
-            "UPDATE recovery_candidates SET state = 'stale' WHERE id = ?1",
-            rusqlite::params![id.to_string()],
-        )
-        .unwrap();
+        let id = repo
+            .record_candidate(&candidate(source, "/root/a.txt"))
+            .unwrap();
+        force_state(&repo, &id, "stale");
         assert_eq!(
             repo.candidates_for_location(source, Some(CandidateState::Pending))
                 .unwrap()

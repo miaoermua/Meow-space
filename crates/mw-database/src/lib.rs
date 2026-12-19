@@ -18,13 +18,13 @@ pub mod repository;
 pub mod sqlite;
 
 pub use blob_repo::{BlobRepository, ReferenceObservationRepository, StorageStatusRepository};
-pub use recovery_repo::{RecoveryCandidateRepository, SqliteRecoveryCandidateRepository};
 pub use migrations::{Migration, migrate};
 pub use project_repo::{
     SqliteProjectAssetRepository, SqliteProjectRepository, SqliteProjectRootRepository,
 };
 #[cfg(test)]
 pub use project_repo::{row_to_project, row_to_root};
+pub use recovery_repo::{RecoveryCandidateRepository, SqliteRecoveryCandidateRepository};
 pub use repository::{
     AssetFilter, AssetRepository, AssetVersionRepository, ProjectAssetRepository,
     ProjectRepository, ProjectRootRepository,
