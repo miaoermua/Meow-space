@@ -1,0 +1,32 @@
+[package]
+name = "server"
+description = "Minimal HTTP service (axum): /health and /api/v1/assets over Core."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[lib]
+name = "mw_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "mw-server"
+path = "src/main.rs"
+
+[dependencies]
+mw-core = { workspace = true }
+mw-common = { workspace = true }
+mw-task = { workspace = true }
+mw-database = { workspace = true }
+axum = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+mw-storage = { workspace = true }
+tower = { workspace = true }
+http-body-util = { workspace = true }
+axum = { workspace = true }
