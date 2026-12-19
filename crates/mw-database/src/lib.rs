@@ -16,6 +16,7 @@ pub mod recovery_query;
 pub mod recovery_repo;
 pub mod repository;
 pub mod sqlite;
+pub mod taxonomy_repo;
 
 pub use blob_repo::{BlobRepository, ReferenceObservationRepository, StorageStatusRepository};
 pub use migrations::{Migration, migrate};
@@ -32,4 +33,7 @@ pub use repository::{
 pub use sqlite::{
     SqliteAssetRepository, SqliteAssetVersionRepository, SqliteBlobRepository, SqliteDatabase,
     SqliteStorageStatusRepository,
+};
+pub use taxonomy_repo::{
+    CategoryRepository, SqliteCategoryRepository, SqliteTagRepository, TagRepository,
 };

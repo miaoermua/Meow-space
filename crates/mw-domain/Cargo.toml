@@ -9,3 +9,5 @@ repository.workspace = true
 
 [dependencies]
 mw-common = { workspace = true }
+unicode-casefold = "0.2.0"
+unicode-normalization = "0.1.26"
