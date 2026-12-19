@@ -129,7 +129,17 @@ pub trait ProjectAssetRepository: Send + Sync {
 
     /// Projects an asset is linked to (soft-deleted projects cannot exist;
     /// projects have no soft delete in phase 1).
+    ///
+    /// Soft-deleted assets follow decision B (2026-12-19): a soft-deleted
+    /// asset keeps its historical links; the DEFAULT query returns an empty
+    /// list (the asset is hidden from ordinary callers), and the explicit
+    /// historical variant still reports the links.
     fn list_projects_by_asset(&self, asset_id: Id) -> Result<Vec<Project>>;
+
+    /// Historical variant of [`Self::list_projects_by_asset`]: returns the
+    /// links even when the asset is soft-deleted. Used for history views;
+    /// ordinary callers must use the default method.
+    fn list_projects_by_asset_including_deleted(&self, asset_id: Id) -> Result<Vec<Project>>;
 
     /// Whether an asset row is soft-deleted (`deleted_at IS NOT NULL`).
     /// Used by the link use case to refuse adding deleted assets; a missing

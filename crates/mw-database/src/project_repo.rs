@@ -325,6 +325,41 @@ impl SqliteProjectAssetRepository {
     pub fn new(db: Arc<SqliteDatabase>) -> Self {
         Self { db }
     }
+
+    /// Shared query body: the asset must exist; its links are returned
+    /// regardless of soft-delete state (callers decide the policy).
+    fn list_projects_by_asset_inner(&self, asset_id: Id) -> Result<Vec<Project>> {
+        let conn = self.db.handle()?;
+        // Verify the asset exists so a bad id is NotFound, not an empty list.
+        let exists: bool = conn
+            .query_row(
+                "SELECT 1 FROM assets WHERE id = ?1",
+                params![asset_id.to_string()],
+                |_| Ok(true),
+            )
+            .optional()
+            .map_err(db_err)?
+            .is_some();
+        if !exists {
+            return Err(Error::AssetNotFound {
+                asset_id: asset_id.to_string(),
+            });
+        }
+        let mut stmt = conn
+            .prepare(
+                "SELECT p.id, p.name, p.description, p.created_at, p.updated_at \
+                 FROM project_assets pa \
+                 JOIN projects p ON p.id = pa.project_id \
+                 WHERE pa.asset_id = ?1 \
+                 ORDER BY pa.created_at ASC, p.id",
+            )
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map(params![asset_id.to_string()], row_to_project)
+            .map_err(db_err)?;
+        rows.collect::<rusqlite::Result<Vec<Project>>>()
+            .map_err(db_err)
+    }
 }
 
 impl ProjectAssetRepository for SqliteProjectAssetRepository {
@@ -417,36 +452,20 @@ impl ProjectAssetRepository for SqliteProjectAssetRepository {
     }
 
     fn list_projects_by_asset(&self, asset_id: Id) -> Result<Vec<Project>> {
-        let conn = self.db.handle()?;
-        // Verify the asset exists so a bad id is NotFound, not an empty list.
-        let exists: bool = conn
-            .query_row(
-                "SELECT 1 FROM assets WHERE id = ?1",
-                params![asset_id.to_string()],
-                |_| Ok(true),
-            )
-            .optional()
-            .map_err(db_err)?
-            .is_some();
-        if !exists {
-            return Err(Error::AssetNotFound {
-                asset_id: asset_id.to_string(),
-            });
+        // Decision B (2026-12-19): a soft-deleted asset keeps its historical
+        // links, but the default query hides them. Deleted assets still
+        // resolve (AssetNotFound only for a truly missing row); they simply
+        // report no active membership.
+        let deleted = self.asset_is_soft_deleted(asset_id)?;
+        if deleted {
+            return Ok(Vec::new());
         }
-        let mut stmt = conn
-            .prepare(
-                "SELECT p.id, p.name, p.description, p.created_at, p.updated_at \
-                 FROM project_assets pa \
-                 JOIN projects p ON p.id = pa.project_id \
-                 WHERE pa.asset_id = ?1 \
-                 ORDER BY pa.created_at ASC, p.id",
-            )
-            .map_err(db_err)?;
-        let rows = stmt
-            .query_map(params![asset_id.to_string()], row_to_project)
-            .map_err(db_err)?;
-        rows.collect::<rusqlite::Result<Vec<Project>>>()
-            .map_err(db_err)
+        self.list_projects_by_asset_inner(asset_id)
+    }
+
+    fn list_projects_by_asset_including_deleted(&self, asset_id: Id) -> Result<Vec<Project>> {
+        // Historical view: links are reported even for a soft-deleted asset.
+        self.list_projects_by_asset_inner(asset_id)
     }
 
     fn asset_is_soft_deleted(&self, asset_id: Id) -> Result<bool> {

@@ -161,8 +161,17 @@ impl ProjectService {
     }
 
     /// ListProjectsOfAsset: projects the asset belongs to.
+    /// Default query: soft-deleted assets report no active membership
+    /// (decision B, 2026-12-19) — their links are kept, just hidden.
     pub fn list_projects_of_asset(&self, asset_id: Id) -> Result<Vec<Project>> {
         self.links.list_projects_by_asset(asset_id)
+    }
+
+    /// Historical query: the asset's links are reported even when the asset
+    /// is soft-deleted. A missing asset is still `AssetNotFound`.
+    pub fn list_projects_of_asset_including_deleted(&self, asset_id: Id) -> Result<Vec<Project>> {
+        self.links
+            .list_projects_by_asset_including_deleted(asset_id)
     }
 
     /// Associate a folder with a project that has none yet. `DataConflict`
@@ -239,6 +248,7 @@ mod tests {
         svc: ProjectService,
         assets: Arc<SqliteAssetRepository>,
         blobs: Arc<SqliteBlobRepository>,
+        db: Arc<SqliteDatabase>,
         dir: std::path::PathBuf,
     }
 
@@ -258,9 +268,16 @@ mod tests {
             Harness {
                 svc,
                 assets: Arc::new(SqliteAssetRepository::new(Arc::clone(&db))),
-                blobs: Arc::new(SqliteBlobRepository::new(db)),
+                blobs: Arc::new(SqliteBlobRepository::new(Arc::clone(&db))),
+                db,
                 dir,
             }
+        }
+
+        /// Raw SQL for test-only state manipulation (e.g. simulating a
+        /// future restore use case that does not exist yet).
+        fn exec_raw(&self, sql: &str) {
+            self.db.execute_batch(sql).unwrap();
         }
 
         /// A real directory on disk for root paths.
@@ -642,6 +659,47 @@ mod tests {
             h.svc.add_asset_to_project(p.id, Id::new()).unwrap_err(),
             Error::AssetNotFound { .. }
         ));
+    }
+
+    /// Decision B (2026-12-19): soft-deleted asset keeps its links —
+    /// default query hides them, historical query reports them, and a
+    /// restored asset's links reappear without any relinking.
+    #[test]
+    fn u14b_soft_deleted_asset_links_hidden_but_kept() {
+        let h = Harness::new();
+        let p = h
+            .svc
+            .create_project(CreateProjectCommand {
+                name: "Keeper".into(),
+                description: None,
+                root_path: None,
+            })
+            .unwrap();
+        let a = h.make_asset("kept.jpg");
+        h.svc.add_asset_to_project(p.id, a).unwrap();
+        assert_eq!(h.svc.list_projects_of_asset(a).unwrap().len(), 1);
+
+        // Soft-delete: default query hides the membership.
+        h.assets.soft_delete(a).unwrap();
+        assert!(h.svc.list_projects_of_asset(a).unwrap().is_empty());
+        // Historical query still sees the link.
+        assert_eq!(
+            h.svc
+                .list_projects_of_asset_including_deleted(a)
+                .unwrap()
+                .len(),
+            1
+        );
+        // The project's asset list also excludes it (already the norm).
+        assert!(h.svc.list_assets_of_project(p.id).unwrap().is_empty());
+
+        // Restore (clear deleted_at directly — no restore use case exists
+        // yet): the original link is visible again without relinking.
+        h.exec_raw(&format!(
+            "UPDATE assets SET deleted_at = NULL WHERE id = '{}'",
+            a
+        ));
+        assert_eq!(h.svc.list_projects_of_asset(a).unwrap().len(), 1);
     }
 
     // ---- U15–U18: delete ----
