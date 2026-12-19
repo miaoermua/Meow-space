@@ -98,32 +98,37 @@ impl AppearanceMode {
 
 impl Theme {
     /// Dark is the default appearance.
+    ///
+    /// Values are the spec §1.1 dark palette, converted from hex to HSLA.
+    /// Neutrals have hue 0 and saturation 0 — the lightness is the only
+    /// varying channel (a previous revision accidentally filled all three
+    /// channels with the lightness, tinting the whole UI).
     pub fn dark() -> Self {
         Self {
-            bg0: hsla(0.0667, 0.0667, 0.0667, 1.0),
-            bg1: hsla(0.1098, 0.1098, 0.1098, 1.0),
-            bg2: hsla(0.1490, 0.1490, 0.1490, 1.0),
-            bg_inset: hsla(0.0392, 0.0392, 0.0392, 1.0),
-            text_primary: hsla(0.9098, 0.9098, 0.9098, 1.0),
-            text_secondary: hsla(0.5412, 0.5412, 0.5412, 1.0),
-            text_tertiary: hsla(0.3529, 0.3529, 0.3529, 1.0),
-            border: hsla(0.1804, 0.1804, 0.1804, 1.0),
-            accent: hsla(0.2392, 0.2392, 0.2392, 1.0),
+            bg0: hsla(0.0, 0.0, 0.0667, 1.0),            // #111111
+            bg1: hsla(0.0, 0.0, 0.1098, 1.0),            // #1C1C1C
+            bg2: hsla(0.0, 0.0, 0.1490, 1.0),            // #262626
+            bg_inset: hsla(0.0, 0.0, 0.0392, 1.0),       // #0A0A0A
+            text_primary: hsla(0.0, 0.0, 0.9098, 1.0),   // #E8E8E8
+            text_secondary: hsla(0.0, 0.0, 0.5412, 1.0), // #8A8A8A
+            text_tertiary: hsla(0.0, 0.0, 0.3529, 1.0),  // #5A5A5A
+            border: hsla(0.0, 0.0, 0.1804, 1.0),         // #2E2E2E
+            accent: hsla(0.0, 0.0, 0.2392, 1.0),         // #3D3D3D
             state: StateColors::none(),
         }
     }
 
     pub fn light() -> Self {
         Self {
-            bg0: hsla(0.9608, 0.9608, 0.9608, 1.0),
-            bg1: hsla(1.0000, 1.0000, 1.0000, 1.0),
-            bg2: hsla(0.9255, 0.9255, 0.9255, 1.0),
-            bg_inset: hsla(0.9804, 0.9804, 0.9804, 1.0),
-            text_primary: hsla(0.1020, 0.1020, 0.1020, 1.0),
-            text_secondary: hsla(0.4314, 0.4314, 0.4314, 1.0),
-            text_tertiary: hsla(0.6196, 0.6196, 0.6196, 1.0),
-            border: hsla(0.8627, 0.8627, 0.8627, 1.0),
-            accent: hsla(0.7804, 0.7804, 0.7804, 1.0),
+            bg0: hsla(0.0, 0.0, 0.9608, 1.0),            // #F5F5F5
+            bg1: hsla(0.0, 0.0, 1.0000, 1.0),            // #FFFFFF
+            bg2: hsla(0.0, 0.0, 0.9255, 1.0),            // #ECECEC
+            bg_inset: hsla(0.0, 0.0, 0.9804, 1.0),       // #FAFAFA
+            text_primary: hsla(0.0, 0.0, 0.1020, 1.0),   // #1A1A1A
+            text_secondary: hsla(0.0, 0.0, 0.4314, 1.0), // #6E6E6E
+            text_tertiary: hsla(0.0, 0.0, 0.6196, 1.0),  // #9E9E9E
+            border: hsla(0.0, 0.0, 0.8627, 1.0),         // #DCDCDC
+            accent: hsla(0.0, 0.0, 0.7804, 1.0),         // #C7C7C7
             state: StateColors::none(),
         }
     }
@@ -158,29 +163,52 @@ mod tests {
     #[test]
     fn dark_is_the_default_palette() {
         let t = Theme::dark();
-        assert_eq!(t.bg0, hsla(0.0667, 0.0667, 0.0667, 1.0));
-        assert_eq!(t.bg1, hsla(0.1098, 0.1098, 0.1098, 1.0));
-        assert_eq!(t.bg2, hsla(0.1490, 0.1490, 0.1490, 1.0));
-        assert_eq!(t.bg_inset, hsla(0.0392, 0.0392, 0.0392, 1.0));
-        assert_eq!(t.text_primary, hsla(0.9098, 0.9098, 0.9098, 1.0));
-        assert_eq!(t.text_secondary, hsla(0.5412, 0.5412, 0.5412, 1.0));
-        assert_eq!(t.text_tertiary, hsla(0.3529, 0.3529, 0.3529, 1.0));
-        assert_eq!(t.border, hsla(0.1804, 0.1804, 0.1804, 1.0));
-        assert_eq!(t.accent, hsla(0.2392, 0.2392, 0.2392, 1.0));
+        assert_eq!(t.bg0, hsla(0.0, 0.0, 0.0667, 1.0));
+        assert_eq!(t.bg1, hsla(0.0, 0.0, 0.1098, 1.0));
+        assert_eq!(t.bg2, hsla(0.0, 0.0, 0.1490, 1.0));
+        assert_eq!(t.bg_inset, hsla(0.0, 0.0, 0.0392, 1.0));
+        assert_eq!(t.text_primary, hsla(0.0, 0.0, 0.9098, 1.0));
+        assert_eq!(t.text_secondary, hsla(0.0, 0.0, 0.5412, 1.0));
+        assert_eq!(t.text_tertiary, hsla(0.0, 0.0, 0.3529, 1.0));
+        assert_eq!(t.border, hsla(0.0, 0.0, 0.1804, 1.0));
+        assert_eq!(t.accent, hsla(0.0, 0.0, 0.2392, 1.0));
     }
 
     #[test]
     fn light_palette_matches_spec() {
         let t = Theme::light();
-        assert_eq!(t.bg0, hsla(0.9608, 0.9608, 0.9608, 1.0));
-        assert_eq!(t.bg1, hsla(1.0000, 1.0000, 1.0000, 1.0));
-        assert_eq!(t.bg2, hsla(0.9255, 0.9255, 0.9255, 1.0));
-        assert_eq!(t.bg_inset, hsla(0.9804, 0.9804, 0.9804, 1.0));
-        assert_eq!(t.text_primary, hsla(0.1020, 0.1020, 0.1020, 1.0));
-        assert_eq!(t.text_secondary, hsla(0.4314, 0.4314, 0.4314, 1.0));
-        assert_eq!(t.text_tertiary, hsla(0.6196, 0.6196, 0.6196, 1.0));
-        assert_eq!(t.border, hsla(0.8627, 0.8627, 0.8627, 1.0));
-        assert_eq!(t.accent, hsla(0.7804, 0.7804, 0.7804, 1.0));
+        assert_eq!(t.bg0, hsla(0.0, 0.0, 0.9608, 1.0));
+        assert_eq!(t.bg1, hsla(0.0, 0.0, 1.0000, 1.0));
+        assert_eq!(t.bg2, hsla(0.0, 0.0, 0.9255, 1.0));
+        assert_eq!(t.bg_inset, hsla(0.0, 0.0, 0.9804, 1.0));
+        assert_eq!(t.text_primary, hsla(0.0, 0.0, 0.1020, 1.0));
+        assert_eq!(t.text_secondary, hsla(0.0, 0.0, 0.4314, 1.0));
+        assert_eq!(t.text_tertiary, hsla(0.0, 0.0, 0.6196, 1.0));
+        assert_eq!(t.border, hsla(0.0, 0.0, 0.8627, 1.0));
+        assert_eq!(t.accent, hsla(0.0, 0.0, 0.7804, 1.0));
+    }
+
+    /// Spec §1.2 rule 1: the neutral gray scale is the only palette. Every
+    /// token must be a true neutral (zero saturation) — this guards against
+    /// an HSLA conversion mistake tinting the UI.
+    #[test]
+    fn every_token_is_a_true_neutral() {
+        for theme in [Theme::dark(), Theme::light()] {
+            let tokens = [
+                theme.bg0,
+                theme.bg1,
+                theme.bg2,
+                theme.bg_inset,
+                theme.text_primary,
+                theme.text_secondary,
+                theme.text_tertiary,
+                theme.border,
+                theme.accent,
+            ];
+            for token in tokens {
+                assert_eq!(token.s, 0.0, "token is not neutral: {:?}", token);
+            }
+        }
     }
 
     #[test]
