@@ -1,0 +1,25 @@
+[package]
+name = "mw-core"
+description = "Composition root: unified Core API shared by desktop and server."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+mw-common = { workspace = true }
+mw-domain = { workspace = true }
+mw-database = { workspace = true }
+mw-storage = { workspace = true }
+mw-application = { workspace = true }
+mw-filesystem = { workspace = true }
+mw-media = { workspace = true }
+mw-task = { workspace = true }
+tokio = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+image = { workspace = true }
+tokio = { workspace = true }
