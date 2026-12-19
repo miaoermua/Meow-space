@@ -35,3 +35,4 @@ Thumbs.db
 # POC runtime data (gpui-window)
 /poc/gpui-window/poc-data/
 /poc/gpui-window/target/
+/poc-data/

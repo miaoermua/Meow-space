@@ -16,7 +16,7 @@
 2. **密度优先于装饰** — 这是每天在用的管理工具，不是落地页。不做统计面板、仪表盘、快捷卡片。
 3. **不修改原始素材** — UI 不覆盖在媒体预览上。水印、角标、渐变遮罩一律不允许出现在预览区域。
 4. **状态色必须表达真实状态** — 目前 Core 没有同步/任务/权限等状态，所以`state_warning`/`state_positive`/`state_error` 三个语义位**暂不分配色值**，界面上也不出现对应颜色的圆点或标签。
-5. **图标统一 Lucide 线性图标库** — 禁止 Emoji 或纯 Unicode 字符做图标。18 个 SVG 文件落在 `assets/icons/`，通过 GPUI 的 `svg().external_path()` 加载，用 `.text_color()` 着色。
+5. **图标统一 Lucide 线性图标库** — 禁止 Emoji 或纯 Unicode 字符做图标。23 个 SVG 文件落在 `assets/icons/`，通过 GPUI 的 `svg().external_path()` 加载，用 `.text_color()` 着色。
 
 **关键决策记录**：
 - 旧版「暖木与靛灰」规范含虚构入口（收集箱/待办中心/欢迎页），违反用户黑白灰与无虚构功能要求，**已整篇重写为 v1.0**。
@@ -33,9 +33,9 @@
 - `src/settings_view.rs`（300 行）：render_settings（四 tab：通用/连接/存储/关于）、general_tab（外观三态+网格密度滑轨）、storage_tab（存储根目录+打开按钮）、about_tab（版本号+版权+数据摘要）。
 - `src/settings.rs`（212 行）：SettingsState（appearance/grid_density）、全局状态管理、JSON 持久化到 `~/.config/meow/settings.json`。
 - `src/widgets.rs`（268 行）：button/icon_button/input_frame/empty_state/attribute_row/section_header/spacer/TooltipView/tooltip_builder。
-- `src/theme.rs`（217 行）：Theme struct（bg0/bg1/bg2/bg_inset/text_primary/text_secondary/text_tertiary/border/accent）、AppearanceMode（Light/Dark/FollowSystem）、resolve 函数。
+- `src/theme.rs`：Theme struct（bg0/bg1/bg2/bg_inset/text_primary/text_secondary/text_tertiary/border/accent）、AppearanceMode（Light/Dark/FollowSystem）、resolve 函数。色值为规范 §1.1 十六进制色表的正确 HSLA 转换（中性色 hue=0、saturation=0，仅 lightness 变化）；2026-12-19 修正过一版把 lightness 误填进三个通道的转换错误（曾导致整个 UI 偏色），并有 `every_token_is_a_true_neutral` 测试守卫。
 - `src/tokens.rs`（157 行）：字号阶梯（display/title/body/body_strong/caption/micro）、间距（SPACE_1–5）、圆角（RADIUS_PARENT/CHILD/CONTROL/THUMBNAIL）、控件尺寸（SIDEBAR_WIDTH/INSPECTOR_WIDTH/TOPBAR_HEIGHT/LIST_ROW_HEIGHT）、网格滑轨（GRID_STOPS）。
-- `src/icons.rs`（110 行）：18 个 Lucide SVG 路径解析、icon/icon_sm/icon_lg/icon_faint、ICON_NAMES 白名单。
+- `src/icons.rs`：23 个 Lucide SVG 路径解析、icon/icon_sm/icon_lg/icon_faint、ICON_NAMES 白名单。
 - `src/format.rs`（103 行）：human_size（bytes → "1.2MB"）、local_datetime（chrono → "YYYY-MM-DD HH:mm"）、cmp_time_desc/cmp_time_asc。
 - `src/main_loop.rs`（181 行）：MeowWindow 根视图、build_app 初始化、set_path_labels、db_path_label/storage_root_label。
 - `src/main.rs`（已重写）：新入口（11 个 mod、build_app、1180×760、保留 Core 冒烟、原生标题栏、observe_appearance(...).detach()）。
@@ -85,8 +85,8 @@ if let Some(v) = &asset.metadata.source {
 
 ## 4. 图标库及实现方式
 
-**图标库**：Lucide 线性图标库，18 个 SVG 文件落在 `poc/gpui-window/assets/icons/`：
-- `audio-lines.svg` / `clock.svg` / `file.svg` / `folder.svg` / `heart.svg` / `history.svg` / `image.svg` / `layout-grid.svg` / `list.svg` / `list-tree.svg` / `plus.svg` / `refresh-cw.svg` / `search.svg` / `settings.svg` / `shapes.svg` / `tags.svg` / `video.svg` / `x.svg`
+**图标库**：Lucide 线性图标库，23 个 SVG 文件落在 `poc/gpui-window/assets/icons/`：
+- `audio-lines.svg` / `chevron-down.svg` / `chevron-right.svg` / `clock.svg` / `file.svg` / `folder-plus.svg` / `folder.svg` / `heart.svg` / `history.svg` / `image.svg` / `layout-grid.svg` / `list.svg` / `list-tree.svg` / `plus.svg` / `refresh-cw.svg` / `search.svg` / `settings.svg` / `shapes.svg` / `shield-check.svg` / `tags.svg` / `trash-2.svg` / `video.svg` / `x.svg`
 
 **实现方式**（`src/icons.rs`）：
 - 通过 GPUI 0.3 原生 `svg().external_path(...)` 直读磁盘文件：
@@ -149,13 +149,15 @@ pub fn icon(name: &str, color: Hsla, size: f32) -> gpui::Svg {
 
 | 触发宽度 | 行为 |
 | --- | --- |
-| 窗宽 **< 900px** | Inspector 默认收起：只保留一个 **8px** 宽的右侧竖条，hover 时从**右侧 overlay 浮出**，**不挤压主区** |
+| 窗宽 **< 900px** | Inspector 默认收起：只保留一个 **8px** 宽的右侧竖条，**点击**从**右侧 overlay 展开**（右上角关闭按钮收起），**不挤压主区** |
 | 侧栏 **< 800px** | 自动收纳成 **48px** 图标栏（只显示图标 + tooltip 文字） |
 
 **实现**：
-- `inspector_collapsed(window_width: f32, has_selection: bool) -> bool`：`window_width < t::INSPECTOR_COLLAPSE_WIDTH && has_selection`（`INSPECTOR_COLLAPSE_WIDTH = 900.0`）。
+- `inspector_collapsed(window_width: f32, has_selection: bool, user_expanded: bool) -> bool`：`window_width < t::INSPECTOR_COLLAPSE_WIDTH && has_selection && !user_expanded`（`INSPECTOR_COLLAPSE_WIDTH = 900.0`）。
+- 点击 8px 边条 → `AppState.inspector_expanded = true` → Inspector 以 320px overlay 展开在右侧，不挤压主区；右上角关闭按钮（`inspector-overlay-close`，x 图标）→ 置回 false 收起。
 - `sidebar_collapsed(window_width: f32) -> bool`：`window_width < t::SIDEBAR_COLLAPSE_WIDTH`（`SIDEBAR_COLLAPSE_WIDTH = 800.0`）。
 - 标题高度 / 字号保持不变。
+- 响应式测试（`views.rs::responsive_tests`，6 项）：窄屏收起 / 点击展开 / 宽屏恒展开 / 无选中不渲染 / 900px 边界严格小于 / 侧栏 800px 边界。
 
 **实际测试**：窗口以 1180×760 打开，实际渲染为 1062×713（macOS 原生标题栏占用部分高度），Sidebar 220px、Inspector 320px 均正常显示。缩小窗口时，Sidebar 会收纳为 48px 图标栏，Inspector 会收起为 8px 边条。
 
@@ -218,7 +220,7 @@ cargo test --offline
 
 ✅ **设计规范**：`docs/design/design-spec.md`（336 行，v1.0 黑/白/灰）  
 ✅ **UI 模块**：11 个模块，共约 3469 行  
-✅ **图标库**：18 个 Lucide SVG，`assets/icons/`  
+✅ **图标库**：23 个 Lucide SVG，`assets/icons/`  
 ✅ **主题系统**：深色/浅色/跟随系统三态切换，`src/theme.rs`  
 ✅ **响应式布局**：<900px Inspector 收起，<800px 侧栏收纳  
 ✅ **动态详情展示**：只展示有值的 metadata 字段，无「暂无」占位  
