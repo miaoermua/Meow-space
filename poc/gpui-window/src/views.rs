@@ -7,7 +7,7 @@ use gpui::{
     ParentElement, StatefulInteractiveElement, Styled, Window, div, img, px, relative,
 };
 
-use crate::app_state::{AppState, MainView, MetadataField, SettingsTab, SidebarItem, ViewMode};
+use crate::app_state::{AppState, MetadataField, SidebarItem, ViewMode};
 use crate::icons;
 use crate::settings;
 use crate::theme::Theme;
@@ -2752,19 +2752,17 @@ fn new_asset_focus_handle(cx: &mut Context<AppState>) -> FocusHandle {
 // Responsive chrome
 // ---------------------------------------------------------------------------
 
-/// Decide whether the Inspector should be a full panel or an 8px hover edge
-/// (spec §7.8: window < 900px → collapsed overlay).
-pub fn inspector_collapsed(window_width: f32, has_selection: bool) -> bool {
-    window_width < t::INSPECTOR_COLLAPSE_WIDTH && has_selection
+/// Decide whether the Inspector should be a full panel or the 8px edge
+/// (spec §7.8: window < 900px → collapsed edge; clicking the edge toggles
+/// `inspector_expanded`, which re-opens it as an overlay panel).
+pub fn inspector_collapsed(window_width: f32, has_selection: bool, user_expanded: bool) -> bool {
+    window_width < t::INSPECTOR_COLLAPSE_WIDTH && has_selection && !user_expanded
 }
 
 /// Decide whether the sidebar collapses to 48px icons (spec §7.8: < 800px).
 pub fn sidebar_collapsed(window_width: f32) -> bool {
     window_width < t::SIDEBAR_COLLAPSE_WIDTH
 }
-
-#[allow(dead_code)]
-fn unused(_: &gpui::Entity<AppState>, _: &mw_core::Core) {}
 
 // ---------------------------------------------------------------------------
 // Native single-file picker
@@ -2852,4 +2850,58 @@ fn macos_pick_folder() -> Option<std::path::PathBuf> {
 #[cfg(not(target_os = "macos"))]
 fn macos_pick_folder() -> Option<std::path::PathBuf> {
     None
+}
+
+// ---------------------------------------------------------------------------
+// Responsive behaviour tests (spec §7.8)
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod responsive_tests {
+    use super::*;
+    use crate::tokens as t;
+
+    // Narrow window + selection → edge shown, collapsed.
+    #[test]
+    fn narrow_window_with_selection_is_collapsed() {
+        assert!(inspector_collapsed(800.0, true, false));
+    }
+
+    // Narrow window + selection + user clicked the edge → panel opens.
+    #[test]
+    fn narrow_window_user_expanded_opens_panel() {
+        assert!(!inspector_collapsed(800.0, true, true));
+    }
+
+    // Wide window → always a full panel regardless of toggle state.
+    #[test]
+    fn wide_window_is_never_collapsed() {
+        assert!(!inspector_collapsed(1200.0, true, false));
+        assert!(!inspector_collapsed(1200.0, true, true));
+    }
+
+    // No selection → no Inspector chrome at all (the edge is not rendered).
+    #[test]
+    fn no_selection_has_no_inspector() {
+        assert!(!inspector_collapsed(800.0, false, false));
+        assert!(!inspector_collapsed(800.0, false, true));
+    }
+
+    // Boundary: exactly 900px is NOT collapsed (spec: "< 900px").
+    #[test]
+    fn collapse_boundary_is_strictly_less_than_900() {
+        assert!(inspector_collapsed(899.0, true, false));
+        assert!(!inspector_collapsed(
+            t::INSPECTOR_COLLAPSE_WIDTH,
+            true,
+            false
+        ));
+    }
+
+    // Sidebar collapses strictly below 800px.
+    #[test]
+    fn sidebar_collapse_boundary() {
+        assert!(sidebar_collapsed(799.0));
+        assert!(!sidebar_collapsed(t::SIDEBAR_COLLAPSE_WIDTH));
+    }
 }

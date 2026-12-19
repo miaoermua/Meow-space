@@ -98,7 +98,6 @@ pub const SIDEBAR_WIDTH: f32 = 220.0;
 pub const SIDEBAR_ICON_WIDTH: f32 = 48.0;
 pub const TOPBAR_HEIGHT: f32 = 44.0;
 pub const INSPECTOR_WIDTH: f32 = 320.0;
-pub const INSPECTOR_WIDTH_NARROW: f32 = 280.0;
 pub const LIST_ROW_HEIGHT: f32 = 44.0;
 pub const CONTROL_HEIGHT: f32 = 28.0;
 pub const BUTTON_PADDING_X: f32 = 12.0;
@@ -139,7 +138,6 @@ mod tests {
         assert_eq!(SIDEBAR_WIDTH, 220.0);
         assert_eq!(TOPBAR_HEIGHT, 44.0);
         assert_eq!(INSPECTOR_WIDTH, 320.0);
-        assert_eq!(INSPECTOR_WIDTH_NARROW, 280.0);
         assert_eq!(LIST_ROW_HEIGHT, 44.0);
         assert_eq!(CONTROL_HEIGHT, 28.0);
         assert_eq!(BUTTON_PADDING_X, 12.0);

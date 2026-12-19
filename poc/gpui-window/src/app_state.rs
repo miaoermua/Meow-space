@@ -87,17 +87,6 @@ impl SortOrder {
     }
 }
 
-/// Which main area is showing.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum MainView {
-    /// The asset browser (grid or list).
-    Browser,
-    /// Placeholder views (favorites/collections/.../tags) — empty states.
-    Placeholder(SidebarItem),
-    /// The in-window settings workspace.
-    Settings,
-}
-
 /// Which settings tab is active.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SettingsTab {
@@ -265,6 +254,10 @@ pub struct AppState {
     pub add_asset_cursor: usize,
     /// Delete-confirmation target (always == open_project when set).
     pub delete_confirming: bool,
+    /// User-expanded Inspector on narrow windows (spec §7.8: click the 8px
+    /// edge to toggle). Ignored when the window is wide enough — there the
+    /// Inspector is always a full panel.
+    pub inspector_expanded: bool,
     /// The latest scan task of the open project (background work — never a
     /// user-facing Task row). Refreshed by `refresh_scan_status`.
     pub scan: Option<ScanUiState>,
@@ -350,6 +343,7 @@ impl AppState {
             add_asset_search: String::new(),
             add_asset_cursor: 0,
             delete_confirming: false,
+            inspector_expanded: false,
             scan: None,
             check: None,
         }

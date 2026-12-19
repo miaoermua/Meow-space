@@ -10,9 +10,12 @@ use gpui::{
 };
 use mw_core::Core;
 
-use crate::app_state::{AppState, MainView};
+use crate::app_state::AppState;
+use crate::icons;
 use crate::settings_view;
+use crate::tokens as t;
 use crate::views;
+use crate::widgets;
 
 /// Labels the settings/about tabs read via thread-local copies of the Core
 /// paths (Core is not cloneable into statics; the labels are set at startup).
@@ -72,7 +75,8 @@ impl Render for MeowWindow {
 
         self.state.update(cx, |app, cx| {
             let theme = app.theme(cx);
-            let collapsed_inspector = views::inspector_collapsed(width, app.selected.is_some());
+            let collapsed_inspector =
+                views::inspector_collapsed(width, app.selected.is_some(), app.inspector_expanded);
 
             let mut root = div()
                 .flex()
@@ -88,31 +92,63 @@ impl Render for MeowWindow {
             let mut center = div().flex().flex_col().flex_grow(1.0).min_w_0().min_h_0();
             center = center.child(views::render_topbar(app, &self.search_focus, window, cx));
 
-            let main_view = if app.selected.is_some() {
-                MainView::Browser
-            } else {
-                match app.sidebar {
-                    s => MainView::Placeholder(s),
-                }
-            };
-            let _ = main_view;
-
             center = center.child(views::render_main(app, window, cx));
             root = root.child(center);
 
-            // Inspector: full panel, or 8px hover edge (overlay, no squeeze).
+            // Inspector: full panel, or 8px edge that click-toggles it
+            // (spec §7.8; overlay, no squeeze).
             if app.selected.is_some() {
                 if collapsed_inspector {
                     root = root.child(
                         div()
                             .id("inspector-edge")
-                            .w(px(8.0))
+                            .w(px(t::INSPECTOR_EDGE_WIDTH))
                             .h_full()
                             .flex_shrink_0()
+                            .cursor_pointer()
                             .border_l_1()
                             .border_color(theme.border)
                             .hover(|s| s.bg(theme.bg1))
-                            .tooltip(widgets::tooltip_builder("选中素材", theme.clone())),
+                            .tooltip(widgets::tooltip_builder("点击展开素材信息", theme.clone()))
+                            .on_click(cx.listener(|app: &mut AppState, _ev, _win, cx| {
+                                app.inspector_expanded = true;
+                                cx.notify();
+                            })),
+                    );
+                } else if app.inspector_expanded
+                    && width < t::INSPECTOR_COLLAPSE_WIDTH
+                    && app.selected.is_some()
+                {
+                    // Narrow window + user toggled the edge: overlay panel on
+                    // the right, does not squeeze the main area (spec §7.8).
+                    let inspector = views::render_inspector(app, window, cx);
+                    root = root.child(
+                        div()
+                            .id("inspector-overlay")
+                            .absolute()
+                            .top_0()
+                            .right_0()
+                            .h_full()
+                            .w(px(t::INSPECTOR_WIDTH))
+                            .flex_shrink_0()
+                            .child(inspector)
+                            .child(
+                                div()
+                                    .id("inspector-overlay-close")
+                                    .absolute()
+                                    .top_4()
+                                    .right_4()
+                                    .cursor_pointer()
+                                    .px_2()
+                                    .rounded_sm()
+                                    .bg(theme.bg1)
+                                    .tooltip(widgets::tooltip_builder("点击收起", theme.clone()))
+                                    .on_click(cx.listener(|app: &mut AppState, _ev, _win, cx| {
+                                        app.inspector_expanded = false;
+                                        cx.notify();
+                                    }))
+                                    .child(icons::icon_sm("x", theme.text_secondary)),
+                            ),
                     );
                 } else {
                     root = root.child(views::render_inspector(app, window, cx));
@@ -134,8 +170,6 @@ impl Render for MeowWindow {
         })
     }
 }
-
-use crate::widgets;
 
 /// One-time app initialization shared by `main` and the integration test:
 /// opens Core, seeds labels, builds the root view entity.
