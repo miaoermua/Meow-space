@@ -241,17 +241,20 @@ mod tests {
 
     #[test]
     fn match_kind_ranking_orders_evidence_strength() {
-        assert!(CandidateMatchKind::PathAndHash.rank() > CandidateMatchKind::IdentityAndHash.rank());
         assert!(
-            CandidateMatchKind::IdentityAndHash.rank() > CandidateMatchKind::HashOnly.rank()
+            CandidateMatchKind::PathAndHash.rank() > CandidateMatchKind::IdentityAndHash.rank()
         );
+        assert!(CandidateMatchKind::IdentityAndHash.rank() > CandidateMatchKind::HashOnly.rank());
     }
 
     #[test]
     fn identity_pair_is_all_or_nothing() {
         let mut c = candidate();
         c.candidate_fs_file_id = Some("inode-1".into());
-        assert!(c.validate().is_err(), "bare candidate fs_file_id is ambiguous");
+        assert!(
+            c.validate().is_err(),
+            "bare candidate fs_file_id is ambiguous"
+        );
 
         let mut ok = candidate();
         ok.candidate_volume_id = Some("dev-1".into());

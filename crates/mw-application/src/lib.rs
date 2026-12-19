@@ -9,6 +9,7 @@ pub mod import;
 pub mod integrity;
 pub mod projects;
 pub mod scanner;
+pub mod taxonomy;
 pub mod versions;
 
 pub use assets::{AssetService, CreateAssetCommand, ListAssetsQuery};

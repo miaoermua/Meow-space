@@ -13,8 +13,8 @@ use mw_application::{AssetService, FileImporter, ImportService, ProjectService, 
 use mw_common::{Id, Result};
 use mw_database::{
     AssetVersionRepository, BlobRepository, SqliteAssetRepository, SqliteAssetVersionRepository,
-    SqliteBlobRepository, SqliteDatabase, SqliteProjectAssetRepository, SqliteProjectRepository,
-    SqliteProjectRootRepository,
+    SqliteBlobRepository, SqliteCategoryRepository, SqliteDatabase, SqliteProjectAssetRepository,
+    SqliteProjectRepository, SqliteProjectRootRepository, SqliteTagRepository,
 };
 use mw_domain::{AssetMetadata, AssetMetadataPatch, Blob, Project, StorageLocation};
 use mw_storage::{LocalFsStorage, Storage};
@@ -70,6 +70,8 @@ impl mw_task::BlobSource for CoreBlobSource {
 pub struct Core {
     assets: AssetService,
     projects: ProjectService,
+    tags: mw_application::taxonomy::TagService,
+    categories: mw_application::taxonomy::CategoryService,
     versions: VersionService,
     imports: ImportService,
     blobs: SqliteBlobRepository,
@@ -155,12 +157,20 @@ impl Core {
         let project_repo = Arc::new(SqliteProjectRepository::new(Arc::clone(&db)));
         let root_repo = Arc::new(SqliteProjectRootRepository::new(Arc::clone(&db)));
         let link_repo = Arc::new(SqliteProjectAssetRepository::new(Arc::clone(&db)));
+        let tag_repo = Arc::new(SqliteTagRepository::new(Arc::clone(&db)));
+        let category_repo = Arc::new(SqliteCategoryRepository::new(Arc::clone(&db)));
         Self {
             assets: AssetService::new(repo.clone(), blob_repo.clone()),
             projects: ProjectService::new(
                 project_repo as Arc<dyn mw_database::ProjectRepository>,
                 root_repo as Arc<dyn mw_database::ProjectRootRepository>,
                 link_repo as Arc<dyn mw_database::ProjectAssetRepository>,
+            ),
+            tags: mw_application::taxonomy::TagService::new(
+                tag_repo as Arc<dyn mw_database::TagRepository>,
+            ),
+            categories: mw_application::taxonomy::CategoryService::new(
+                category_repo as Arc<dyn mw_database::CategoryRepository>,
             ),
             versions: VersionService::new(Arc::clone(&version_repo)),
             imports: ImportService::new(
@@ -304,8 +314,121 @@ impl Core {
         self.projects.list_assets_of_project(project_id)
     }
 
+    /// Default query: a soft-deleted asset reports no active membership
+    /// (decision B, 2026-12-19); its links are kept, just hidden.
     pub fn list_projects_of_asset(&self, asset_id: Id) -> Result<Vec<Project>> {
         self.projects.list_projects_of_asset(asset_id)
+    }
+
+    /// Historical query: links are reported even for a soft-deleted asset.
+    pub fn list_projects_of_asset_including_deleted(&self, asset_id: Id) -> Result<Vec<Project>> {
+        self.projects
+            .list_projects_of_asset_including_deleted(asset_id)
+    }
+
+    // ---- Tags / Categories (taxonomy) ----
+
+    pub fn create_tag(&self, name: &str) -> Result<mw_domain::Tag> {
+        self.tags.create_tag(name)
+    }
+
+    pub fn rename_tag(&self, id: Id, name: &str) -> Result<mw_domain::Tag> {
+        self.tags.rename_tag(id, name)
+    }
+
+    pub fn delete_tag(&self, id: Id) -> Result<()> {
+        self.tags.delete_tag(id)
+    }
+
+    pub fn get_tag(&self, id: Id) -> Result<mw_domain::Tag> {
+        self.tags.get_tag(id)
+    }
+
+    pub fn list_tags(&self) -> Result<Vec<mw_domain::Tag>> {
+        self.tags.list_tags()
+    }
+
+    pub fn list_tags_of_asset(&self, asset_id: Id) -> Result<Vec<mw_domain::Tag>> {
+        self.tags.list_tags_of_asset(asset_id)
+    }
+
+    pub fn list_assets_by_tag(&self, tag_id: Id) -> Result<Vec<Asset>> {
+        self.tags.list_assets_by_tag(tag_id)
+    }
+
+    pub fn list_assets_by_tag_including_deleted(&self, tag_id: Id) -> Result<Vec<Asset>> {
+        self.tags.list_assets_by_tag_including_deleted(tag_id)
+    }
+
+    pub fn tag_asset(&self, asset_id: Id, tag_id: Id) -> Result<()> {
+        self.tags.tag_asset(asset_id, tag_id)
+    }
+
+    pub fn untag_asset(&self, asset_id: Id, tag_id: Id) -> Result<()> {
+        self.tags.untag_asset(asset_id, tag_id)
+    }
+
+    pub fn create_root_category(&self, name: &str, sort_order: i32) -> Result<mw_domain::Category> {
+        self.categories.create_root_category(name, sort_order)
+    }
+
+    pub fn create_child_category(
+        &self,
+        parent_id: Id,
+        name: &str,
+        sort_order: i32,
+    ) -> Result<mw_domain::Category> {
+        self.categories
+            .create_child_category(parent_id, name, sort_order)
+    }
+
+    pub fn rename_category(&self, id: Id, name: &str) -> Result<mw_domain::Category> {
+        self.categories.rename_category(id, name)
+    }
+
+    pub fn move_category(&self, id: Id, new_parent: Option<Id>) -> Result<mw_domain::Category> {
+        self.categories.move_category(id, new_parent)
+    }
+
+    pub fn delete_category(&self, id: Id) -> Result<()> {
+        self.categories.delete_category(id)
+    }
+
+    pub fn get_category(&self, id: Id) -> Result<mw_domain::Category> {
+        self.categories.get_category(id)
+    }
+
+    pub fn list_categories(&self) -> Result<Vec<mw_domain::Category>> {
+        self.categories.list_categories()
+    }
+
+    pub fn list_categories_of_asset(&self, asset_id: Id) -> Result<Vec<mw_domain::Category>> {
+        self.categories.list_categories_of_asset(asset_id)
+    }
+
+    pub fn list_categories_of_asset_including_deleted(
+        &self,
+        asset_id: Id,
+    ) -> Result<Vec<mw_domain::Category>> {
+        self.categories
+            .list_categories_of_asset_including_deleted(asset_id)
+    }
+
+    pub fn list_assets_by_category(&self, category_id: Id) -> Result<Vec<Asset>> {
+        self.categories.list_assets_by_category(category_id)
+    }
+
+    pub fn list_assets_by_category_including_deleted(&self, category_id: Id) -> Result<Vec<Asset>> {
+        self.categories
+            .list_assets_by_category_including_deleted(category_id)
+    }
+
+    pub fn category_asset(&self, category_id: Id, asset_id: Id) -> Result<()> {
+        self.categories.category_asset(category_id, asset_id)
+    }
+
+    pub fn uncategory_asset(&self, category_id: Id, asset_id: Id) -> Result<()> {
+        self.categories.uncategory_asset(category_id, asset_id)
     }
 
     // ---- Asset versions ----
@@ -1379,5 +1502,46 @@ mod integrity_tests {
         let report = crate::scanner::integrity_result_of(&worker, task.id).unwrap();
         assert_eq!(report.checked_locations, 0);
         assert!(!report.has_attention());
+    }
+
+    /// Integration T01: tags and categories survive a close/reopen through
+    /// the public Core facade (migration 0011 + full wiring).
+    #[test]
+    fn t01_taxonomy_survives_reopen() {
+        let dir = std::env::temp_dir().join(format!("mw-core-tax-{}", Id::new()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("core.db");
+
+        let (tag_id, cat_id, asset_id) = {
+            let core = Core::open(&db_path, dir.join("blobs")).unwrap();
+            let source = dir.join("photo.png");
+            std::fs::write(&source, b"fake-png").unwrap();
+            let (asset, _) = core
+                .import_file(
+                    &source,
+                    ImportFileCommand {
+                        name: None,
+                        mime_type: None,
+                        mode: ImportMode::default(),
+                    },
+                )
+                .unwrap();
+
+            let tag = core.create_tag("风格:极简").unwrap();
+            let cat = core.create_root_category("摄影", 0).unwrap();
+            core.tag_asset(asset.id, tag.id).unwrap();
+            core.category_asset(cat.id, asset.id).unwrap();
+            (tag.id, cat.id, asset.id)
+        };
+
+        let core = Core::open(&db_path, dir.join("blobs")).unwrap();
+        assert_eq!(core.get_tag(tag_id).unwrap().name, "风格:极简");
+        assert_eq!(core.get_category(cat_id).unwrap().name, "摄影");
+        assert_eq!(core.list_tags_of_asset(asset_id).unwrap().len(), 1);
+        assert_eq!(core.list_categories_of_asset(asset_id).unwrap().len(), 1);
+        assert_eq!(core.list_assets_by_tag(tag_id).unwrap().len(), 1);
+        assert_eq!(core.list_assets_by_category(cat_id).unwrap().len(), 1);
+
+        std::fs::remove_dir_all(&dir).ok();
     }
 }
