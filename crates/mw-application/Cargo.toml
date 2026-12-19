@@ -1,0 +1,17 @@
+[package]
+name = "mw-application"
+description = "Use cases: CreateAsset, GetAsset, ListAssets. Depends only on domain + repository traits."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+mw-common = { workspace = true, features = ["serde"] }
+mw-domain = { workspace = true }
+mw-database = { workspace = true }
+mw-filesystem = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
